@@ -1,0 +1,101 @@
+name: "Sync master from upstream"
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-upstream-master
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Fast-forward master from macports/macports-ports
+    if: github.repository == 'eejd-macports/macports-ports-dev' && github.ref == 'refs/heads/dev/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+
+    steps:
+      - name: Fetch mirror and official history without a working tree
+        run: |
+          git init --bare --quiet .
+          git remote add origin https://github.com/eejd-macports/macports-ports-dev.git
+          git fetch --no-tags origin refs/heads/master:refs/heads/master
+
+      - name: Resolve and compare refs
+        id: refs
+        env:
+          UPSTREAM_URL: https://github.com/macports/macports-ports.git
+        run: |
+          set -eu
+
+          git fetch --no-tags "$UPSTREAM_URL" refs/heads/master:refs/remotes/upstream/master
+
+          NEW="$(git rev-parse --verify --quiet 'refs/remotes/upstream/master^{commit}')" \
+            || { echo "::error::upstream master is missing or not a commit"; exit 1; }
+          OLD="$(git rev-parse --verify --quiet 'refs/heads/master^{commit}')" \
+            || { echo "::error::fork master is missing or not a commit"; exit 1; }
+
+          echo "old=$OLD" >> "$GITHUB_OUTPUT"
+          echo "new=$NEW" >> "$GITHUB_OUTPUT"
+
+          if [ "$OLD" = "$NEW" ]; then
+            echo "action=unchanged" >> "$GITHUB_OUTPUT"
+            echo "fork master unchanged at $OLD"
+            exit 0
+          fi
+
+          if ! git merge-base --is-ancestor "$OLD" "$NEW"; then
+            echo "::error::fork master $OLD is not an ancestor of upstream $NEW (divergent or ahead); refusing to update"
+            exit 1
+          fi
+
+          # GITHUB_TOKEN cannot grant itself permission to change workflows.
+          if ! git diff --quiet "$OLD" "$NEW" -- .github/workflows; then
+            echo "::error::Upstream workflows changed or could not be compared. Review before advancing master."
+            exit 1
+          fi
+
+          echo "action=update" >> "$GITHUB_OUTPUT"
+          echo "fork master will fast-forward $OLD -> $NEW"
+
+      - name: Fast-forward fork master and verify
+        if: steps.refs.outputs.action == 'update'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ steps.refs.outputs.old }}
+          NEW: ${{ steps.refs.outputs.new }}
+        run: |
+          set -eu
+
+          # No credentials on either fetch. Use the runner's helper only
+          # for a normal fast-forward push to the protected mirror.
+          git -c credential.helper='!gh auth git-credential' push origin "$NEW:refs/heads/master"
+          REMOTE="$(git ls-remote --exit-code origin refs/heads/master | cut -f1)"
+          if [ "$REMOTE" != "$NEW" ]; then
+            echo "::error::verification failed: remote master is $REMOTE, expected $NEW"
+            exit 1
+          fi
+          echo "fork master updated $OLD -> $NEW and verified"
+
+      - name: Job summary
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+          ACTION: ${{ steps.refs.outputs.action }}
+          OLD: ${{ steps.refs.outputs.old }}
+          NEW: ${{ steps.refs.outputs.new }}
+        run: |
+          {
+            echo "### Upstream master sync"
+            echo "- result: $RESULT"
+            echo "- action: ${ACTION:-none}"
+            echo "- old fork master: ${OLD:-unknown}"
+            echo "- upstream master: ${NEW:-unknown}"
+          } >> "$GITHUB_STEP_SUMMARY"
