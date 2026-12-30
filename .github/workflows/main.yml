@@ -72,7 +72,30 @@ jobs:
           # between ports. Deleted patches still require rebuilding the port.
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          git -C ports diff --name-only -z --no-renames "$BASE_SHA" HEAD > "$work/changes"
+          # A refresh can bring thousands of official changes into staging.
+          # Keep only PR paths that differ from upstream before or after
+          # the merge. The before side includes reversions of staged fixes.
+          python3 - > "$work/changes" <<'PY'
+          import os
+          import subprocess
+          import sys
+
+          def git(*args):
+              return subprocess.check_output(["git", "-C", "ports", *args])
+
+          def changed(left, right):
+              paths = git("diff", "--no-renames", "--name-only", "-z", left, right)
+              return set(paths.split(b"\0")[:-1])
+
+          base = os.environ["BASE_SHA"]
+          paths = changed(base, "HEAD")
+          before = git("merge-base", "macports/master", base).strip()
+          after = git("merge-base", "macports/master", "HEAD").strip()
+          if before != after:
+              paths &= changed(before, base) | changed(after, "HEAD")
+          for path in paths:
+              sys.stdout.buffer.write(path + b"\0")
+          PY
           : > "$work/targets"
           : > "$work/removed"
           shared=0
@@ -100,11 +123,11 @@ jobs:
           {
             echo "#### Port selection"
             if [ -z "$portlist" ]; then
-              echo "No build targets. Bootstrap checked the index; lint and build skipped."
+              echo "No staging build targets; lint and build skipped."
             fi
             sort -u "$work/removed" | sed 's/^/- Removed from its original directory: /'
             if [ "$shared" -eq 1 ]; then
-              echo "Shared resources changed. Indexing checks parsing, not builds of all dependents."
+              echo "Shared resources changed. Incremental indexing may reuse entries; unchanged dependents are not necessarily parsed or built."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -134,8 +157,8 @@ jobs:
           echo "::endgroup::"
 
           if [[ ! $new_subports =~ [^[:space:]] ]]; then
-            echo "::error::No subports were listed for: $portlist"
-            exit 1
+            echo "mpbb found no eligible subports on this runner; lint and build skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
 
           subportlist=""
@@ -151,7 +174,7 @@ jobs:
 
           echo "subportlist=${subportlist}" >> "$GITHUB_OUTPUT"
       - name: Run port lint for all changed subports
-        if: steps.portlist.outputs.portlist != ''
+        if: steps.subportlist.outputs.subportlist != ''
         run: |
           set -eu
 
@@ -192,7 +215,7 @@ jobs:
         env:
           subportlist: ${{ steps.subportlist.outputs.subportlist }}
       - name: Build changed subports
-        if: steps.portlist.outputs.portlist != ''
+        if: steps.subportlist.outputs.subportlist != ''
         run: |
           set -eu
 
