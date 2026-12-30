@@ -3,12 +3,7 @@ name: "lint & build changed ports"
 on:
   pull_request:
     branches:
-      - master
-    paths-ignore:
-      - '.github/**'
-  push:
-    branches-ignore:
-      - master
+      - dev/main
 
 permissions:
   contents: read
@@ -16,11 +11,14 @@ permissions:
 jobs:
   build:
     name: ${{ matrix.os }}
-    timeout-minutes: 0
+    timeout-minutes: 180
     concurrency:
       cancel-in-progress: true
       group: ${{ github.ref }}/${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -30,13 +28,16 @@ jobs:
       - name: Checkout ports
         uses: actions/checkout@v6
         with:
-          fetch-depth: 64
+          # Full history: bootstrap needs merge-bases and the PR base SHA must be present.
+          fetch-depth: 0
+          persist-credentials: false
           path: ports
           show-progress: false
       - name: Checkout mpbb
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
+          persist-credentials: false
           repository: macports/mpbb
           path: mpbb
           show-progress: false
@@ -51,58 +52,129 @@ jobs:
       - name: Bootstrap MacPorts
         env:
             MP_CI_RELEASE: ${{ vars.MP_CI_RELEASE }}
-            PRIVATE_PACKAGES_CREDENTIALS: ${{ secrets.PRIVATE_PACKAGES_CREDENTIALS }}
         run: . ports/.github/workflows/bootstrap.sh mpbb
       - name: Determine list of changed ports
         id: portlist
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          set -eu
+          set -euf
           # Add getopt, mpbb and the MacPorts paths to $PATH for the subsequent
           # steps.
-          echo "/opt/mports/bin" >> $GITHUB_PATH
-          echo "${PWD}/mpbb" >> $GITHUB_PATH
-          echo "/opt/local/bin" >> $GITHUB_PATH
-          echo "/opt/local/sbin" >> $GITHUB_PATH
+          {
+            echo "/opt/mports/bin"
+            echo "${PWD}/mpbb"
+            echo "/opt/local/bin"
+            echo "/opt/local/sbin"
+          } >> "$GITHUB_PATH"
 
-          portlist=$( \
-            git -C ports/ diff --name-only --diff-filter=AM macports/master...@ \
-              | grep -E '^[^._/][^/]*/[^/]+/(Portfile$|files/)' \
-              | cut -d/ -f2 \
-              | sort -u \
-              | tr '\n' ' ' \
-              | sed 's/ $//')
+          # Treat a rename as a deletion plus an addition, including moves
+          # between ports. Deleted patches still require rebuilding the port.
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          # A refresh can bring thousands of official changes into staging.
+          # Keep only PR paths that differ from upstream before or after
+          # the merge. The before side includes reversions of staged fixes.
+          python3 - > "$work/changes" <<'PY'
+          import os
+          import subprocess
+          import sys
 
-          echo "$portlist"
-          echo "portlist=$portlist" >> $GITHUB_OUTPUT
+          def git(*args):
+              return subprocess.check_output(["git", "-C", "ports", *args])
+
+          def changed(left, right):
+              paths = git("diff", "--no-renames", "--name-only", "-z", left, right)
+              return set(paths.split(b"\0")[:-1])
+
+          base = os.environ["BASE_SHA"]
+          paths = changed(base, "HEAD")
+          before = git("merge-base", "macports/master", base).strip()
+          after = git("merge-base", "macports/master", "HEAD").strip()
+          if before != after:
+              paths &= changed(before, base) | changed(after, "HEAD")
+          for path in paths:
+              sys.stdout.buffer.write(path + b"\0")
+          PY
+          : > "$work/targets"
+          : > "$work/removed"
+          shared=0
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              _resources/*) shared=1; continue ;;
+              .*|_*) continue ;;
+            esac
+            if [[ $path =~ ^([^/]+)/([^/]+)/(Portfile$|files/) ]]; then
+              category=${BASH_REMATCH[1]}
+              name=${BASH_REMATCH[2]}
+              if ! [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9+._-]*$ ]]; then
+                echo "::error::Unexpected port directory name"
+                exit 1
+              fi
+              if git -C ports cat-file -e "HEAD:$category/$name/Portfile" 2>/dev/null; then
+                echo "$name" >> "$work/targets"
+              else
+                echo "$name" >> "$work/removed"
+              fi
+            fi
+          done < "$work/changes"
+          sort -u "$work/targets" > "$work/names"
+          portlist=$(paste -s -d ' ' "$work/names")
+          {
+            echo "#### Port selection"
+            if [ -z "$portlist" ]; then
+              echo "No staging build targets; lint and build skipped."
+            fi
+            sort -u "$work/removed" | sed 's/^/- Removed from its original directory: /'
+            if [ "$shared" -eq 1 ]; then
+              echo "Shared resources changed. Incremental indexing may reuse entries; unchanged dependents are not necessarily parsed or built."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Targets: $portlist"
+          echo "portlist=$portlist" >> "$GITHUB_OUTPUT"
 
       - name: Determine list of subports from portlist
         id: subportlist
+        if: steps.portlist.outputs.portlist != ''
+        env:
+          portlist: ${{ steps.portlist.outputs.portlist }}
         run: |
-          set -eu
+          set -euf
 
-          echo "#### Changed Ports" >> $GITHUB_STEP_SUMMARY
+          echo "#### Changed Ports" >> "$GITHUB_STEP_SUMMARY"
 
-          subportlist=""
           echo "::group::Listing subports"
+          # No pipe here: a failing mpbb must fail the step.
+          read -r -a ports_to_check <<< "$portlist"
           new_subports=$(mpbb \
               --work-dir /tmp/mpbb \
               list-subports \
               --archive-site= \
               --archive-site-private= \
               --include-deps=no \
-              $portlist \
-              | tr '\n' ' ')
-          for subport in $new_subports; do
-            echo "$subport"
-            echo "- ${subport}" >> $GITHUB_STEP_SUMMARY
-            subportlist="$subportlist $subport"
-          done
+              "${ports_to_check[@]}")
           echo "::endgroup::"
 
-          echo "subportlist=${subportlist}" >> $GITHUB_OUTPUT
-        env:
-          portlist: ${{ steps.portlist.outputs.portlist }}
+          if [[ ! $new_subports =~ [^[:space:]] ]]; then
+            echo "mpbb found no eligible subports on this runner; lint and build skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          subportlist=""
+          for subport in $new_subports; do
+            if ! [[ $subport =~ ^[A-Za-z0-9][A-Za-z0-9+._-]*$ ]]; then
+              echo "::error::Unexpected subport name: $subport"
+              exit 1
+            fi
+            echo "$subport"
+            echo "- ${subport}" >> "$GITHUB_STEP_SUMMARY"
+            subportlist="$subportlist $subport"
+          done
+
+          echo "subportlist=${subportlist}" >> "$GITHUB_OUTPUT"
       - name: Run port lint for all changed subports
+        if: steps.subportlist.outputs.subportlist != ''
         run: |
           set -eu
 
@@ -143,6 +215,7 @@ jobs:
         env:
           subportlist: ${{ steps.subportlist.outputs.subportlist }}
       - name: Build changed subports
+        if: steps.subportlist.outputs.subportlist != ''
         run: |
           set -eu
 
