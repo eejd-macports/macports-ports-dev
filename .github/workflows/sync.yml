@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 5 * * *'
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Verify the mirror identity and repository scope without updating master
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -19,16 +24,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
+      id-token: write
 
     steps:
+      - name: Authenticate the mirror App through GitHub Actions OIDC
+        id: mirror
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.MIRROR_APP_CLIENT_ID }}
+          repositories: macports-ports-dev
+          permission-contents: write
+
+      - name: Verify the installation token is limited to this repository
+        env:
+          APP_SLUG: ${{ steps.mirror.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.mirror.outputs.token }}
+        run: |
+          set -eo pipefail
+          test "$APP_SLUG" = eejd-macports-upstream-mirror
+          gh api installation/repositories |
+            jq -e --arg repo "$GITHUB_REPOSITORY" \
+              '.total_count == 1 and .repositories[0].full_name == $repo'
+
       - name: Fetch mirror and official history without a working tree
+        if: github.event_name == 'schedule' || inputs.verify_only == false
         run: |
           git init --bare --quiet .
           git remote add origin https://github.com/eejd-macports/macports-ports-dev.git
           git fetch --no-tags origin refs/heads/master:refs/heads/master
 
       - name: Resolve and compare refs
+        if: github.event_name == 'schedule' || inputs.verify_only == false
         id: refs
         env:
           UPSTREAM_URL: https://github.com/macports/macports-ports.git
@@ -56,7 +83,7 @@ jobs:
             exit 1
           fi
 
-          # GITHUB_TOKEN cannot grant itself permission to change workflows.
+          # The mirror App intentionally has no Workflows permission.
           if ! git diff --quiet "$OLD" "$NEW" -- .github/workflows; then
             echo "::error::Upstream workflows changed or could not be compared. Review before advancing master."
             exit 1
@@ -68,7 +95,7 @@ jobs:
       - name: Fast-forward fork master and verify
         if: steps.refs.outputs.action == 'update'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.mirror.outputs.token }}
           OLD: ${{ steps.refs.outputs.old }}
           NEW: ${{ steps.refs.outputs.new }}
         run: |
