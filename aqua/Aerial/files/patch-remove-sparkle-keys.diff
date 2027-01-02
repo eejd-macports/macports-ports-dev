@@ -1,0 +1,56 @@
+diff --git a/Aerial/App/Resources/Info.plist b/Aerial/App/Resources/Info.plist
+index ce1ac1c..585a52f 100644
+--- a/Aerial/App/Resources/Info.plist
++++ b/Aerial/App/Resources/Info.plist
+@@ -41,9 +41,5 @@
+ 	<string>MainMenu</string>
+ 	<key>NSPrincipalClass</key>
+ 	<string>NSApplication</string>
+-	<key>SUFeedURL</key>
+-	<string>https://raw.githubusercontent.com/JohnCoates/Aerial/master/appcast.xml</string>
+-	<key>SUPublicEDKey</key>
+-	<string>fbiQGEFq55xl4bjwj2/SpIO4JMsKmEyhHEWlMMueyDY=</string>
+ </dict>
+ </plist>
+diff --git a/Aerial copy-Info.plist b/Aerial copy-Info.plist
+index 5094154..36255e3 100644
+--- a/Aerial copy-Info.plist	
++++ b/Aerial copy-Info.plist	
+@@ -35,9 +35,5 @@
+ 	<string>Aerial uses location services to calculate Sunset and Sunrise times from your position</string>
+ 	<key>NSPrincipalClass</key>
+ 	<string>AerialView</string>
+-	<key>SUFeedURL</key>
+-	<string>https://raw.githubusercontent.com/JohnCoates/Aerial/master/appcast.xml</string>
+-	<key>SUPublicEDKey</key>
+-	<string>fbiQGEFq55xl4bjwj2/SpIO4JMsKmEyhHEWlMMueyDY=</string>
+ </dict>
+ </plist>
+diff --git a/AerialApp copy-Info.plist b/AerialApp copy-Info.plist
+index ce1ac1c..585a52f 100644
+--- a/AerialApp copy-Info.plist	
++++ b/AerialApp copy-Info.plist	
+@@ -41,9 +41,5 @@
+ 	<string>MainMenu</string>
+ 	<key>NSPrincipalClass</key>
+ 	<string>NSApplication</string>
+-	<key>SUFeedURL</key>
+-	<string>https://raw.githubusercontent.com/JohnCoates/Aerial/master/appcast.xml</string>
+-	<key>SUPublicEDKey</key>
+-	<string>fbiQGEFq55xl4bjwj2/SpIO4JMsKmEyhHEWlMMueyDY=</string>
+ </dict>
+ </plist>
+diff --git a/Resources/Old stuff/Info.plist b/Resources/Old stuff/Info.plist
+index 5094154..36255e3 100644
+--- a/Resources/Old stuff/Info.plist	
++++ b/Resources/Old stuff/Info.plist	
+@@ -35,9 +35,5 @@
+ 	<string>Aerial uses location services to calculate Sunset and Sunrise times from your position</string>
+ 	<key>NSPrincipalClass</key>
+ 	<string>AerialView</string>
+-	<key>SUFeedURL</key>
+-	<string>https://raw.githubusercontent.com/JohnCoates/Aerial/master/appcast.xml</string>
+-	<key>SUPublicEDKey</key>
+-	<string>fbiQGEFq55xl4bjwj2/SpIO4JMsKmEyhHEWlMMueyDY=</string>
+ </dict>
+ </plist>

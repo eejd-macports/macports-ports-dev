@@ -1,8 +1,25 @@
-diff --git Resources/MainUI/SidebarViewController.swift Resources/MainUI/SidebarViewController.swift
---- Resources/MainUI/SidebarViewController.swift
-+++ Resources/MainUI/SidebarViewController.swift
-@@ -256,19 +256,6 @@ extension SidebarViewController: NSOutli
-         }
+From 553e8b6037d49a121bf9950bd13f4c97c9541d62 Mon Sep 17 00:00:00 2001
+From: Eric DeWitt <edewitt@mac.com>
+Date: Sat, 2 Jan 2027 00:39:25 +0000
+Subject: [PATCH] Aerial: drop NSTintConfiguration sidebar override for macOS
+ 10.15 SDK
+
+NSTintConfiguration is unavailable in the macOS 10.15 SDK, which the
+MacPorts port still builds on. The method is @available(OSX 10.16, *) in
+upstream but is still type-checked against the older SDK.
+
+Source: danchr aqua/Aerial files/patch-tintconfiguration.diff, regenerated against JohnCoates/Aerial@v3.6.3
+Upstream status: not submitted; MacPorts legacy-toolchain fix
+---
+ Resources/MainUI/SidebarViewController.swift | 13 -------------
+ 1 file changed, 13 deletions(-)
+
+diff --git a/Resources/MainUI/SidebarViewController.swift b/Resources/MainUI/SidebarViewController.swift
+index a7d77ea..73bccdc 100644
+--- a/Resources/MainUI/SidebarViewController.swift
++++ b/Resources/MainUI/SidebarViewController.swift
+@@ -230,19 +230,6 @@ extension SidebarViewController: NSOutlineViewDelegate {
+         return false
      }
  
 -    @available(OSX 10.16, *)
@@ -21,3 +38,6 @@ diff --git Resources/MainUI/SidebarViewController.swift Resources/MainUI/Sidebar
  }
  
  // Right click menu
+-- 
+2.54.0 (Apple Git-157)
+

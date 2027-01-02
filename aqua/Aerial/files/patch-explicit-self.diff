@@ -1,7 +1,22 @@
-diff --git Aerial/Source/Views/AerialView.swift Aerial/Source/Views/AerialView.swift
---- Aerial/Source/Views/AerialView.swift
-+++ Aerial/Source/Views/AerialView.swift
-@@ -677,17 +677,17 @@ final class AerialView: ScreenSaverView,
+From be1bbf29c63ad4bf43e82217a02d172c8a8a6c7b Mon Sep 17 00:00:00 2001
+From: Eric DeWitt <edewitt@mac.com>
+Date: Sat, 2 Jan 2027 00:39:58 +0000
+Subject: [PATCH] Aerial: use explicit self in offline playback closure
+
+Older Swift 5.0 toolchains (Xcode < 12) reject implicit self for these
+members inside the escaping DispatchQueue closure.
+
+Source: danchr aqua/Aerial files/patch-explicit-self.diff, regenerated against JohnCoates/Aerial@v3.6.3
+Upstream status: not submitted; MacPorts legacy-toolchain fix
+---
+ Aerial/Source/Views/AerialView.swift | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/Aerial/Source/Views/AerialView.swift b/Aerial/Source/Views/AerialView.swift
+index a3c9ca9..2003ec1 100644
+--- a/Aerial/Source/Views/AerialView.swift
++++ b/Aerial/Source/Views/AerialView.swift
+@@ -886,17 +886,17 @@ final class AerialView: ScreenSaverView, CAAnimationDelegate {
  
                  // Descriptions and fades are set when we begin playback
                  if !self.observerWasSet {
@@ -24,3 +39,6 @@ diff --git Aerial/Source/Views/AerialView.swift Aerial/Source/Views/AerialView.s
                      Cache.fillOrRollCache()
                  }
              }
+-- 
+2.54.0 (Apple Git-157)
+
