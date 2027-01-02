@@ -107,6 +107,10 @@ destroot {
     xinstall -d ${macosdir} ${resourcesdir}
     xinstall -m 0755 ${binary} ${macosdir}/${appName}
     copy ${worksrcpath}/Assets/AppIcon.icns ${resourcesdir}/AppIcon.icns
+    if {![file isfile ${worksrcpath}/LICENSE]} {
+        error "Missing license notice: ${worksrcpath}/LICENSE"
+    }
+    copy ${worksrcpath}/LICENSE ${resourcesdir}/LICENSE.txt
 
     set plist ${contents}/Info.plist
     set fh [open ${plist} w]
@@ -156,7 +160,7 @@ post-destroot {
     if {[string trim ${sparkleFrameworks}] ne ""} {
         error "Refusing to install: Sparkle.framework found in ${appdir}: ${sparkleFrameworks}"
     }
-    if {[catch {exec /usr/bin/otool -L [shellescape ${executable}] 2>@1} libs]} {
+    if {[catch {exec /usr/bin/otool -L ${executable} 2>@1} libs]} {
         error "Could not inspect ${executable}: ${libs}"
     }
     if {[string match "*Sparkle*" ${libs}]} {
