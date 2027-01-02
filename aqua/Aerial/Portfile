@@ -27,7 +27,8 @@ checksums               rmd160  b90e10795e7a474c4d5cd16f070c721bacf5d0d2 \
 # The release defines the APISecrets placeholders itself, and the Aerial.saver
 # target has no package-product dependencies or OAuthSwift/Sparkle gitlinks,
 # so no OAuthSwift distfile or post-extract symlink is required.
-patchfiles              patch-remove-sparkle-keys.diff
+patchfiles              patch-remove-sparkle-keys.diff \
+                        patch-macports-availability.diff
 patch.pre_args-replace  -p0 -p1
 
 # although the binary works on 10.9 and later, it doesn't build on
