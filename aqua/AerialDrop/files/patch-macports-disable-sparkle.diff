@@ -1,0 +1,353 @@
+From f273cd67ca4c573d4c05a22ae672230a35afe735 Mon Sep 17 00:00:00 2001
+From: Eric DeWitt <edewitt@mac.com>
+Date: Sat, 2 Jan 2027 00:34:59 +0000
+Subject: [PATCH] build: compile out Sparkle updater for MacPorts
+
+Drop the Sparkle SwiftPM dependency, package lock pin, framework assembly and SU* plist keys.
+Wrap AppUpdates, UpdateInteraction and update-only UI/test callers in `canImport(Sparkle)` so the
+unpatched upstream build keeps its updater while this patched source compiles without Sparkle.
+Import/quit recovery in AppDelegate stays independent of Sparkle.
+
+Commit: eejd/swift-aerial-drop@9cdb0c4e7b54eabaeef9c2a13ea8ffab2f152b1e
+Source: recomputed against YapWH1208/AerialDrop@v1.1.14
+Upstream status: not submitted; MacPorts packaging patch
+---
+ Package.resolved                              | 15 ----------
+ Package.swift                                 |  4 ---
+ Scripts/build-app.sh                          | 30 +------------------
+ Sources/AerialDrop/AerialDropApp.swift        | 23 ++++++++++++++
+ Sources/AerialDrop/AppPreferences.swift       |  2 ++
+ Sources/AerialDrop/AppUpdates.swift           |  2 ++
+ Sources/AerialDrop/ContentView.swift          |  4 +++
+ Sources/AerialDrop/UpdateInteraction.swift    |  2 ++
+ .../Views/InlineUpdateControls.swift          |  2 ++
+ Sources/AerialDrop/Views/SettingsView.swift   |  6 ++++
+ Tests/AerialDropTests/AppUpdatesTests.swift   |  2 ++
+ 11 files changed, 44 insertions(+), 48 deletions(-)
+ delete mode 100644 Package.resolved
+
+diff --git a/Package.resolved b/Package.resolved
+deleted file mode 100644
+index d9d3ad7..0000000
+--- a/Package.resolved
++++ /dev/null
+@@ -1,15 +0,0 @@
+-{
+-  "originHash" : "4f67a49a0241c7f2066d9080404cb1e6f83ecfbf6b67bb6fffe0e5797e6d7ba5",
+-  "pins" : [
+-    {
+-      "identity" : "sparkle",
+-      "kind" : "remoteSourceControl",
+-      "location" : "https://github.com/sparkle-project/Sparkle.git",
+-      "state" : {
+-        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
+-        "version" : "2.10.1"
+-      }
+-    }
+-  ],
+-  "version" : 3
+-}
+diff --git a/Package.swift b/Package.swift
+index 54441aa..1932fcf 100644
+--- a/Package.swift
++++ b/Package.swift
+@@ -9,13 +9,9 @@ let package = Package(
+     products: [
+         .executable(name: "AerialDrop", targets: ["AerialDrop"])
+     ],
+-    dependencies: [
+-        .package(url: "https://github.com/sparkle-project/Sparkle.git", exact: "2.10.1")
+-    ],
+     targets: [
+         .executableTarget(
+             name: "AerialDrop",
+-            dependencies: [.product(name: "Sparkle", package: "Sparkle")],
+             path: "Sources/AerialDrop",
+             linkerSettings: [.unsafeFlags([
+                 "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+diff --git a/Scripts/build-app.sh b/Scripts/build-app.sh
+index 9995bc1..a5aab75 100755
+--- a/Scripts/build-app.sh
++++ b/Scripts/build-app.sh
+@@ -12,13 +12,6 @@ APP_DIR="$DIST_DIR/$APP_NAME.app"
+ CONTENTS="$APP_DIR/Contents"
+ MACOS_DIR="$CONTENTS/MacOS"
+ RESOURCES_DIR="$CONTENTS/Resources"
+-FRAMEWORKS_DIR="$CONTENTS/Frameworks"
+-
+-UPDATE_PUBLIC_KEY="${AERIALDROP_UPDATE_PUBLIC_KEY:-}"
+-if [[ -n "$UPDATE_PUBLIC_KEY" && ! "$UPDATE_PUBLIC_KEY" =~ '^[A-Za-z0-9+/]{43}=$' ]]; then
+-    echo "AERIALDROP_UPDATE_PUBLIC_KEY must be a base64-encoded 32-byte Ed25519 public key" >&2
+-    exit 1
+-fi
+ 
+ printf 'Building %s from a clean cache…\n' "$APP_NAME"
+ rm -rf .build
+@@ -32,19 +25,9 @@ if [[ -z "$VERSION" || -z "$BUILD_NUMBER" ]]; then
+ fi
+ 
+ rm -rf "$APP_DIR"
+-mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$FRAMEWORKS_DIR"
++mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
+ cp "$BUILD_DIR/$APP_NAME" "$MACOS_DIR/$APP_NAME"
+ 
+-# SwiftPM extracts the signed macOS framework from Sparkle's binary artifact.
+-SPARKLE_FRAMEWORK=$(find .build/artifacts -path '*/macos-arm64_x86_64/Sparkle.framework' -type d -print -quit)
+-if [[ -z "$SPARKLE_FRAMEWORK" ]]; then
+-    echo "Could not find the macOS Sparkle framework in SwiftPM artifacts" >&2
+-    exit 1
+-fi
+-ditto "$SPARKLE_FRAMEWORK" "$FRAMEWORKS_DIR/Sparkle.framework"
+-cp .build/checkouts/Sparkle/LICENSE "$RESOURCES_DIR/Sparkle-LICENSE.txt"
+-codesign --verify --deep --strict --verbose=2 "$FRAMEWORKS_DIR/Sparkle.framework"
+-
+ if [[ -f "$PWD/Assets/AppIcon.icns" ]]; then
+     cp "$PWD/Assets/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+ else
+@@ -84,17 +67,6 @@ cat > "$CONTENTS/Info.plist" <<PLIST
+ </plist>
+ PLIST
+ 
+-if [[ -n "$UPDATE_PUBLIC_KEY" ]]; then
+-    PLIST_BUDDY=/usr/libexec/PlistBuddy
+-    "$PLIST_BUDDY" -c "Add :SUPublicEDKey string $UPDATE_PUBLIC_KEY" "$CONTENTS/Info.plist"
+-    "$PLIST_BUDDY" -c "Add :SUFeedURL string https://github.com/YapWH1208/AerialDrop/releases/latest/download/appcast.xml" "$CONTENTS/Info.plist"
+-    "$PLIST_BUDDY" -c 'Add :SUEnableAutomaticChecks bool true' "$CONTENTS/Info.plist"
+-    "$PLIST_BUDDY" -c 'Add :SUAllowsAutomaticUpdates bool false' "$CONTENTS/Info.plist"
+-    "$PLIST_BUDDY" -c 'Add :SUEnableSystemProfiling bool false' "$CONTENTS/Info.plist"
+-    "$PLIST_BUDDY" -c 'Add :SUVerifyUpdateBeforeExtraction bool true' "$CONTENTS/Info.plist"
+-    "$PLIST_BUDDY" -c 'Add :SURequireSignedFeed bool true' "$CONTENTS/Info.plist"
+-    "$PLIST_BUDDY" -c 'Add :SUSignedFeedFailureExpirationInterval integer 0' "$CONTENTS/Info.plist"
+-fi
+ plutil -lint "$CONTENTS/Info.plist"
+ codesign --force --sign - "$APP_DIR"
+ codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+diff --git a/Sources/AerialDrop/AerialDropApp.swift b/Sources/AerialDrop/AerialDropApp.swift
+index 7bd1464..7d70d7f 100644
+--- a/Sources/AerialDrop/AerialDropApp.swift
++++ b/Sources/AerialDrop/AerialDropApp.swift
+@@ -5,16 +5,21 @@ import SwiftUI
+ struct AerialDropApp: App {
+     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+     @State private var model: AppModel
++    #if canImport(Sparkle)
+     @State private var updates: AppUpdates
++    #endif
+ 
+     init() {
+         let model = AppModel()
+         _model = State(initialValue: model)
++        #if canImport(Sparkle)
+         _updates = State(initialValue: AppUpdates(model: model))
++        #endif
+     }
+ 
+     var body: some Scene {
+         WindowGroup("AerialDrop") {
++            #if canImport(Sparkle)
+             ContentView(updates: updates)
+                 .environment(model)
+                 .frame(minWidth: 760, minHeight: 520)
+@@ -23,15 +28,25 @@ struct AerialDropApp: App {
+                     appDelegate.updates = updates
+                     updates.start()
+                 }
++            #else
++            ContentView()
++                .environment(model)
++                .frame(minWidth: 760, minHeight: 520)
++                .onAppear {
++                    appDelegate.model = model
++                }
++            #endif
+         }
+         .defaultSize(width: 1040, height: 700)
+         .windowResizability(.contentMinSize)
+         .commands {
++            #if canImport(Sparkle)
+             CommandGroup(after: .appInfo) {
+                 if updates.isConfigured {
+                     CheckForUpdatesButton(updates: updates)
+                 }
+             }
++            #endif
+             CommandGroup(replacing: .newItem) {
+                 Button("Choose Video…") {
+                     model.showingFileImporter = true
+@@ -47,7 +62,11 @@ struct AerialDropApp: App {
+         }
+ 
+         Settings {
++            #if canImport(Sparkle)
+             SettingsView(updates: updates)
++            #else
++            SettingsView()
++            #endif
+         }
+     }
+ }
+@@ -87,14 +106,18 @@ enum ImportQuitChoice: Equatable {
+ @MainActor
+ final class AppDelegate: NSObject, NSApplicationDelegate {
+     weak var model: AppModel?
++    #if canImport(Sparkle)
+     weak var updates: AppUpdates?
++    #endif
+ 
+     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
++        #if canImport(Sparkle)
+         // A new operation can start after Sparkle has requested installation.
+         if let updates, updates.isInstallingUpdate,
+            updates.deferRelaunchIfBusy({ sender.reply(toApplicationShouldTerminate: true) }) {
+             return .terminateLater
+         }
++        #endif
+ 
+         guard let model, let choice = model.importQuitChoice else {
+             return .terminateNow
+diff --git a/Sources/AerialDrop/AppPreferences.swift b/Sources/AerialDrop/AppPreferences.swift
+index 33f6f80..af0633d 100644
+--- a/Sources/AerialDrop/AppPreferences.swift
++++ b/Sources/AerialDrop/AppPreferences.swift
+@@ -23,6 +23,7 @@ enum AppPreferences {
+     static let dayNightDraftKey = "dayNightWallpaperDraft"
+     static let dayNightSectionExpansionPreferenceKey = "dayNightSectionExpansionPreference"
+     static let pendingDayNightAssetIDsKey = "pendingDayNightAssetIDs"
++    #if canImport(Sparkle)
+     private static let recoveredUpdateOfferKey = "recoveredUpdateOffer"
+ 
+     static func recoveredUpdateOffer(defaults: UserDefaults = .standard) -> UpdateInteraction.Offer? {
+@@ -45,6 +46,7 @@ enum AppPreferences {
+             "archiveURL": offer.archiveURL.absoluteString
+         ], forKey: recoveredUpdateOfferKey)
+     }
++    #endif
+ 
+     static func dayNightDraft(defaults: UserDefaults = .standard) throws -> DayNightWallpaperDraft {
+         guard let stored = defaults.object(forKey: dayNightDraftKey) else {
+diff --git a/Sources/AerialDrop/AppUpdates.swift b/Sources/AerialDrop/AppUpdates.swift
+index e8745c0..e326493 100644
+--- a/Sources/AerialDrop/AppUpdates.swift
++++ b/Sources/AerialDrop/AppUpdates.swift
+@@ -1,3 +1,4 @@
++#if canImport(Sparkle)
+ import Darwin
+ import Foundation
+ import Observation
+@@ -280,3 +281,4 @@ private final class InlineUpdateDriver: NSObject, SPUUserDriver {
+ 
+     func dismissUpdateInstallation() {}
+ }
++#endif
+diff --git a/Sources/AerialDrop/ContentView.swift b/Sources/AerialDrop/ContentView.swift
+index ee3ddb8..3c74603 100644
+--- a/Sources/AerialDrop/ContentView.swift
++++ b/Sources/AerialDrop/ContentView.swift
+@@ -3,7 +3,9 @@ import SwiftUI
+ import UniformTypeIdentifiers
+ 
+ struct ContentView: View {
++    #if canImport(Sparkle)
+     let updates: AppUpdates
++    #endif
+     @Environment(AppModel.self) private var model
+     @Environment(\.scenePhase) private var scenePhase
+     @State private var destination: AppDestination? = .library
+@@ -37,7 +39,9 @@ struct ContentView: View {
+             .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 240)
+         } detail: {
+             VStack(spacing: 0) {
++                #if canImport(Sparkle)
+                 InlineUpdateControls(updates: updates)
++                #endif
+                 catalogueRefreshBanner
+                 if isImportInProgress {
+                     ImportStatusView(
+diff --git a/Sources/AerialDrop/UpdateInteraction.swift b/Sources/AerialDrop/UpdateInteraction.swift
+index 4f41259..ad9b8d6 100644
+--- a/Sources/AerialDrop/UpdateInteraction.swift
++++ b/Sources/AerialDrop/UpdateInteraction.swift
+@@ -1,3 +1,4 @@
++#if canImport(Sparkle)
+ import Foundation
+ import Sparkle
+ 
+@@ -152,3 +153,4 @@ struct UpdateInteraction {
+         }
+     }
+ }
++#endif
+diff --git a/Sources/AerialDrop/Views/InlineUpdateControls.swift b/Sources/AerialDrop/Views/InlineUpdateControls.swift
+index 734d732..191c70a 100644
+--- a/Sources/AerialDrop/Views/InlineUpdateControls.swift
++++ b/Sources/AerialDrop/Views/InlineUpdateControls.swift
+@@ -1,3 +1,4 @@
++#if canImport(Sparkle)
+ import SwiftUI
+ 
+ /// Shared status and install action for updates discovered by Sparkle.
+@@ -39,3 +40,4 @@ struct InlineUpdateControls: View {
+         }
+     }
+ }
++#endif
+diff --git a/Sources/AerialDrop/Views/SettingsView.swift b/Sources/AerialDrop/Views/SettingsView.swift
+index b9809ca..b2def76 100644
+--- a/Sources/AerialDrop/Views/SettingsView.swift
++++ b/Sources/AerialDrop/Views/SettingsView.swift
+@@ -1,7 +1,9 @@
+ import SwiftUI
+ 
+ struct SettingsView: View {
++    #if canImport(Sparkle)
+     let updates: AppUpdates
++    #endif
+     @AppStorage(AppPreferences.setWallpaperAfterImportKey) private var setWallpaperAfterImport = true
+ 
+     var body: some View {
+@@ -13,6 +15,7 @@ struct SettingsView: View {
+                 .font(.callout)
+                 .foregroundStyle(.secondary)
+ 
++            #if canImport(Sparkle)
+             if updates.isConfigured {
+                 Section("Updates") {
+                     Toggle("Automatically check for updates", isOn: Binding(
+@@ -23,6 +26,7 @@ struct SettingsView: View {
+                     InlineUpdateControls(updates: updates)
+                 }
+             }
++            #endif
+ 
+             // Shown regardless of bundling: unbundled swift-run launches have
+             // no About panel version to consult.
+@@ -36,6 +40,7 @@ struct SettingsView: View {
+     }
+ }
+ 
++#if canImport(Sparkle)
+ struct CheckForUpdatesButton: View {
+     let updates: AppUpdates
+ 
+@@ -44,3 +49,4 @@ struct CheckForUpdatesButton: View {
+             .disabled(!updates.canCheckForUpdates)
+     }
+ }
++#endif
+diff --git a/Tests/AerialDropTests/AppUpdatesTests.swift b/Tests/AerialDropTests/AppUpdatesTests.swift
+index 15d1a76..7e696a3 100644
+--- a/Tests/AerialDropTests/AppUpdatesTests.swift
++++ b/Tests/AerialDropTests/AppUpdatesTests.swift
+@@ -1,3 +1,4 @@
++#if canImport(Sparkle)
+ import Foundation
+ import Sparkle
+ import XCTest
+@@ -267,3 +268,4 @@ final class AppUpdatesTests: XCTestCase {
+         )
+     }
+ }
++#endif
+-- 
+2.54.0 (Apple Git-157)
+

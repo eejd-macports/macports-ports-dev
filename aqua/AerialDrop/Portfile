@@ -1,0 +1,172 @@
+# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- vim:fenc=utf-8:ft=tcl:et:sw=4:ts=4:sts=4
+
+PortSystem          1.0
+PortGroup           github 1.0
+PortGroup           xcode 1.0
+
+github.setup        YapWH1208 AerialDrop 1.1.14 v
+github.tarball_from archive
+revision            0
+
+categories          aqua
+platforms           {darwin >= 25}
+supported_archs     arm64
+license             MIT
+maintainers         {github.com:eejd @eejd} openmaintainer
+
+description         Native Apple Aerial wallpaper manager for Mac
+
+long_description    AerialDrop converts local videos into Apple Aerial-compatible \
+                    native wallpapers and manages the official Aerial catalogue \
+                    without replacing the staged video files.
+
+homepage            https://github.com/YapWH1208/AerialDrop
+master_sites        ${github.master_sites}
+
+checksums           rmd160  f2bdaf752ac719634c67e34c2b38ce6bfae25bf7 \
+                    sha256  ddd86df151e7c51faed24caa12ede9b12a2c7a5bb2bc4913c299c17134a3aeca \
+                    size    3329214
+
+# MacPorts owns updates: remove the Sparkle dependency, framework and feed
+# keys; update-only code compiles out under canImport(Sparkle). Generated
+# from eejd/swift-aerial-drop macports/patches/1.1.14.
+patchfiles          patch-macports-disable-sparkle.diff
+patch.pre_args-replace  -p0 -p1
+
+use_xcode           yes
+use_configure       no
+universal_variant   no
+
+# The app requires the macOS 26 SDK and Swift 6.2 or newer from Xcode.
+pre-configure {
+    if {![info exists xcodeversion] || $xcodeversion eq "none" || [vercmp $xcodeversion 26.0] < 0} {
+        ui_error "${name} @${version} requires Xcode 26.0 or later (macOS 26 SDK, Swift 6.2+)."
+        return -code error "incompatible Xcode version"
+    }
+    if {[catch {exec /usr/bin/xcrun --sdk macosx --show-sdk-version 2>@1} sdkVersion]} {
+        ui_error "Could not determine the macOS SDK version: ${sdkVersion}"
+        return -code error "unable to determine SDK version"
+    }
+    if {[vercmp $sdkVersion 26.0] < 0} {
+        ui_error "${name} @${version} requires the macOS 26 SDK or newer (found ${sdkVersion})."
+        return -code error "incompatible macOS SDK"
+    }
+    if {[catch {exec /usr/bin/xcrun swift --version 2>@1} swiftVersionOutput]} {
+        ui_error "Could not run the Swift toolchain: ${swiftVersionOutput}"
+        return -code error "unable to determine Swift version"
+    }
+    if {![regexp {Swift version ([0-9]+(\.[0-9]+)+)} $swiftVersionOutput -> swiftVersion swiftUpdate]} {
+        ui_error "Could not parse the Swift version from: ${swiftVersionOutput}"
+        return -code error "unable to determine Swift version"
+    }
+    if {[vercmp $swiftVersion 6.2] < 0} {
+        ui_error "${name} @${version} requires Swift 6.2 or newer (found ${swiftVersion})."
+        return -code error "incompatible Swift version"
+    }
+}
+
+# Offline SwiftPM Release build in a port-owned scratch directory. The pinned
+# source has no package dependencies after the MacPorts patch.
+build {
+    set buildcmd "env -u CC -u CXX -u CPP -u OBJC -u OBJCXX -u CFLAGS -u CXXFLAGS\
+ -u OBJCFLAGS -u LDFLAGS -u CPATH -u CPLUS_INCLUDE_PATH HOME=${workpath}\
+ /usr/bin/swift build -c release --arch ${configure.build_arch} --product AerialDrop\
+ --scratch-path ${worksrcpath}/.build --cache-path ${workpath}/swiftpm-cache\
+ --jobs [expr {min([option build.jobs], 4)}] --disable-sandbox --disable-automatic-resolution"
+    system -W ${worksrcpath} ${buildcmd}
+}
+
+destroot {
+    set appName        AerialDrop
+    set appdir         ${destroot}${applications_dir}/${appName}.app
+    set contents       ${appdir}/Contents
+    set macosdir       ${contents}/MacOS
+    set resourcesdir   ${contents}/Resources
+
+    set binary ${worksrcpath}/.build/release/${appName}
+    if {![file executable ${binary}]} {
+        error "Release binary not found at ${binary}"
+    }
+
+    # Version metadata comes from the same source the upstream build script reads.
+    set versionFile ${worksrcpath}/Sources/AerialDrop/AppVersion.swift
+    set fh [open ${versionFile} r]
+    set versionSource [read ${fh}]
+    close ${fh}
+    if {![regexp {static let shortVersion = "([^"]*)"} ${versionSource} -> shortVersion]} {
+        error "Could not read shortVersion from ${versionFile}"
+    }
+    if {![regexp {static let buildNumber = "([^"]*)"} ${versionSource} -> buildNumber]} {
+        error "Could not read buildNumber from ${versionFile}"
+    }
+
+    xinstall -d ${macosdir} ${resourcesdir}
+    xinstall -m 0755 ${binary} ${macosdir}/${appName}
+    copy ${worksrcpath}/Assets/AppIcon.icns ${resourcesdir}/AppIcon.icns
+
+    set plist ${contents}/Info.plist
+    set fh [open ${plist} w]
+    puts ${fh} "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+    puts ${fh} "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"
+    puts ${fh} "<plist version=\"1.0\">"
+    puts ${fh} "<dict>"
+    puts ${fh} "    <key>CFBundleDisplayName</key>"
+    puts ${fh} "    <string>${appName}</string>"
+    puts ${fh} "    <key>CFBundleExecutable</key>"
+    puts ${fh} "    <string>${appName}</string>"
+    puts ${fh} "    <key>CFBundleIconFile</key>"
+    puts ${fh} "    <string>AppIcon</string>"
+    puts ${fh} "    <key>CFBundleIdentifier</key>"
+    puts ${fh} "    <string>com.yapwh.aerialdrop</string>"
+    puts ${fh} "    <key>CFBundleInfoDictionaryVersion</key>"
+    puts ${fh} "    <string>6.0</string>"
+    puts ${fh} "    <key>CFBundleName</key>"
+    puts ${fh} "    <string>${appName}</string>"
+    puts ${fh} "    <key>CFBundlePackageType</key>"
+    puts ${fh} "    <string>APPL</string>"
+    puts ${fh} "    <key>CFBundleShortVersionString</key>"
+    puts ${fh} "    <string>${shortVersion}</string>"
+    puts ${fh} "    <key>CFBundleVersion</key>"
+    puts ${fh} "    <string>${buildNumber}</string>"
+    puts ${fh} "    <key>LSMinimumSystemVersion</key>"
+    puts ${fh} "    <string>26.0</string>"
+    puts ${fh} "    <key>NSHighResolutionCapable</key>"
+    puts ${fh} "    <true/>"
+    puts ${fh} "    <key>NSPrincipalClass</key>"
+    puts ${fh} "    <string>NSApplication</string>"
+    puts ${fh} "</dict>"
+    puts ${fh} "</plist>"
+    close ${fh}
+
+    system "/usr/bin/codesign --force --sign - [shellescape ${appdir}]"
+    system "/usr/bin/codesign --verify --deep --strict --verbose=2 [shellescape ${appdir}]"
+}
+
+# Refuse to package an updater or feed metadata.
+post-destroot {
+    set appdir ${destroot}${applications_dir}/AerialDrop.app
+    set plist  ${appdir}/Contents/Info.plist
+    set executable ${appdir}/Contents/MacOS/AerialDrop
+
+    if {[llength [glob -nocomplain -directory ${appdir} -types d *Sparkle*]] > 0} {
+        error "Refusing to install: Sparkle.framework found in ${appdir}"
+    }
+    if {[catch {exec /usr/bin/otool -L ${executable} 2>@1} libs] == 0 && [string match "*Sparkle*" ${libs}]} {
+        error "Refusing to install: AerialDrop links Sparkle"
+    }
+    if {[catch {exec /usr/bin/plutil -p ${plist} 2>@1} plistDump]} {
+        error "Could not inspect ${plist}: ${plistDump}"
+    }
+    if {[regexp {(?n)"SU[A-Za-z]+"} ${plistDump}]} {
+        error "Refusing to install: SU* updater keys remain in ${plist}"
+    }
+}
+
+notes "
+AerialDrop runs its first-run catalogue onboarding after you launch it. \
+Importing wallpapers and changing the active Apple wallpaper remain user-driven \
+actions, and selecting one wallpaper/saver does not switch the others.
+
+Updates for AerialDrop are owned by MacPorts: run \`sudo port upgrade AerialDrop\` \
+(or \`sudo port selfupdate && sudo port upgrade outdated\`).
+"
