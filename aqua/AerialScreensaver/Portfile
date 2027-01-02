@@ -259,7 +259,13 @@ proc xcode::get_build_args {args} {
     set result [xcode::get_build_args_unescaped {*}$args]
     set raw " OBJROOT=\"${projectDir}/build/\" SYMROOT=\"${projectDir}/build/\""
     set escaped " OBJROOT=[shellescape ${projectDir}/build/] SYMROOT=[shellescape ${projectDir}/build/]"
-    return [string map [list ${raw} ${escaped}] ${result}]
+    set result [string map [list ${raw} ${escaped}] ${result}]
+    if {[info exists configure.sdkroot] && ${configure.sdkroot} ne ""} {
+        set rawSdk " SDKROOT=\"${configure.sdkroot}\""
+        set escapedSdk " SDKROOT=[shellescape ${configure.sdkroot}]"
+        set result [string map [list ${rawSdk} ${escapedSdk}] ${result}]
+    }
+    return ${result}
 }
 
 build {
@@ -279,7 +285,10 @@ build {
             if {[info exists build.args]} {
                 foreach fragment ${build.args} { append cmd " ${fragment}" }
             }
-            append cmd " ${xcode_install_path_setting} ${xcode_build_args} ${xcode.build.settings}"
+            if {${xcode_install_path_setting} ne ""} {
+                append cmd " [shellescape ${xcode_install_path_setting}]"
+            }
+            append cmd " ${xcode_build_args} ${xcode.build.settings}"
             if {[info exists build.post_args]} {
                 foreach fragment ${build.post_args} { append cmd " ${fragment}" }
             }
@@ -315,7 +324,10 @@ build {
                 if {[info exists build.args]} {
                 foreach fragment ${build.args} { append cmd " ${fragment}" }
             }
-                append cmd " ${xcode_install_path_setting} ${xcode_build_args} ${xcode.build.settings}"
+                if {${xcode_install_path_setting} ne ""} {
+                    append cmd " [shellescape ${xcode_install_path_setting}]"
+                }
+                append cmd " ${xcode_build_args} ${xcode.build.settings}"
                 if {[info exists build.post_args]} {
                 foreach fragment ${build.post_args} { append cmd " ${fragment}" }
             }
