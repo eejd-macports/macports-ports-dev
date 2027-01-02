@@ -24,6 +24,9 @@ long_description    AerialScreensaver builds the Aerial 4 companion app with \
 homepage            https://github.com/AerialScreensaver/Aerial
 master_sites        ${github.master_sites}
 
+# Match only stable three-component release tags; reject beta/RC suffixes.
+github.livecheck.regex {([0-9]+[.][0-9]+[.][0-9]+)}
+
 # Upstream SPM dependencies pinned by the v4.2.1 package lock, fetched as
 # source archives so the build resolves nothing from the network.
 master_sites-append \
@@ -205,7 +208,7 @@ post-patch {
 }
 
 build.pre_args-append \
-    -clonedSourcePackagesDirPath ${workpath}/spm \
+    -clonedSourcePackagesDirPath [shellescape ${workpath}/spm] \
     -disableAutomaticPackageResolution \
     -onlyUsePackageVersionsFromResolvedFile \
     -skipPackageUpdates \
@@ -240,16 +243,43 @@ destroot {
         error "Missing extension bundle at ${appex}"
     }
 
-    # Sign inside-out with ad-hoc identities, preserving both entitlements.
+    # Ship the notices required by the bundled third-party binaries.
+    set licenses ${appdest}/Contents/Resources/Licenses
+    xinstall -d ${licenses}
+    foreach {src dst} [list \
+        ${worksrcpath}/LICENSE Aerial.txt \
+        ${worksrcpath}/Vendor/mediaremote-adapter/LICENSE MediaRemoteAdapter.txt \
+        ${workpath}/spm/checkouts/KeyboardShortcuts/license KeyboardShortcuts.txt \
+        ${workpath}/spm/checkouts/PaperSaver/LICENSE PaperSaver.txt \
+        ${workpath}/spm/checkouts/swift-argument-parser/LICENSE.txt swift-argument-parser.txt] {
+        if {![file isfile ${src}]} {
+            error "Missing license notice: ${src}"
+        }
+        copy ${src} ${licenses}/${dst}
+    }
+
+    # Sign inside-out with ad-hoc identities, preserving runtime and entitlements.
     foreach fw [glob -nocomplain -directory ${appdest}/Contents/Frameworks -types d *.framework] {
         system "/usr/bin/codesign --force --sign - [shellescape ${fw}]"
     }
     foreach fw [glob -nocomplain -directory ${appex}/Contents/Frameworks -types d *.framework] {
         system "/usr/bin/codesign --force --sign - [shellescape ${fw}]"
     }
-    system "/usr/bin/codesign --force --sign - --entitlements [shellescape ${worksrcpath}/WallpaperExtension/Aerial4WallpaperExtension.entitlements] [shellescape ${appex}]"
-    system "/usr/bin/codesign --force --sign - --entitlements [shellescape ${worksrcpath}/Aerial/Aerial.entitlements] [shellescape ${appdest}]"
+    system "/usr/bin/codesign --force --sign - --options runtime --entitlements [shellescape ${worksrcpath}/WallpaperExtension/Aerial4WallpaperExtension.entitlements] [shellescape ${appex}]"
+    system "/usr/bin/codesign --force --sign - --options runtime --entitlements [shellescape ${worksrcpath}/Aerial/Aerial.entitlements] [shellescape ${appdest}]"
     system "/usr/bin/codesign --verify --deep --strict --verbose=2 [shellescape ${appdest}]"
+}
+
+# Xcode's build registers the scratch app with LaunchServices; remove only that
+# path so the staged build does not leave a second copy of the extension.
+post-build {
+    set builtApp [file normalize ${worksrcpath}/build/Release/Aerial.app]
+    if {[file isdirectory ${builtApp}]} {
+        set lsregister /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister
+        if {[catch {exec ${lsregister} -u -R ${builtApp} 2>@1} err]} {
+            error "Could not unregister scratch app ${builtApp}: ${err}"
+        }
+    }
 }
 
 # Refuse to package an updater, feed metadata or wrong bundle identity.
@@ -267,6 +297,14 @@ post-destroot {
     foreach bin [list ${appBin} ${appexBin}] {
         if {[catch {exec /usr/bin/otool -L ${bin} 2>@1} libs] == 0 && [string match "*Sparkle*" ${libs}]} {
             error "Refusing to install: ${bin} links Sparkle"
+        }
+    }
+    foreach signed [list ${appex} ${appdest}] {
+        if {[catch {exec /usr/bin/codesign -dv --verbose=4 [shellescape ${signed}] 2>@1} sig]} {
+            error "Could not inspect signature for ${signed}: ${sig}"
+        }
+        if {![string match "*runtime*" ${sig}]} {
+            error "Missing hardened runtime on ${signed}"
         }
     }
     foreach plist [list ${appPlist} ${appexPlist}] {

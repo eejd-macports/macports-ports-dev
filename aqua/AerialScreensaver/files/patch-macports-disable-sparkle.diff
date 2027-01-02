@@ -1,6 +1,6 @@
-From 3ee4067c9ec32930c01a0d405ed3ef6e183afd64 Mon Sep 17 00:00:00 2001
+From 7bd51ef586e9aeea3534b7a94e66bffe52402717 Mon Sep 17 00:00:00 2001
 From: Eric DeWitt <edewitt@mac.com>
-Date: Sat, 2 Jan 2027 00:40:47 +0000
+Date: Sat, 2 Jan 2027 12:35:52 +0000
 Subject: [PATCH] build: disable Sparkle updater for MacPorts
 
 Compile out Sparkle in AppDelegate, SparkleGentleDelegate, AerialCommands,
@@ -9,8 +9,11 @@ notes viewer under canImport(Sparkle); drop the Sparkle package/product
 references from project.pbxproj and Package.resolved and remove the
 SUFeedURL/SUPublicEDKey feed keys from Info.plist.
 
-Source: recomputed against AerialScreensaver/Aerial@v4.2.1
+Source: AerialScreensaver/Aerial@fbc199a9f4c72806c4427b21b60210f576283803
+Upstream-Status: not-submitted
+Commit: eejd/swift-aerial@7bd51ef586e9aeea3534b7a94e66bffe52402717
 Upstream status: not submitted; MacPorts packaging patch
+
 ---
  Aerial.xcodeproj/project.pbxproj                | 17 -----------------
  .../xcshareddata/swiftpm/Package.resolved       |  9 ---------

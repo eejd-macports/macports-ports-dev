@@ -1,12 +1,16 @@
-From 490f87613c8122d29e0d7dbf3f503d27821f7fb2 Mon Sep 17 00:00:00 2001
+From dc677c3705d9dc9e9a711bb3167db5974fc7b4db Mon Sep 17 00:00:00 2001
 From: Eric DeWitt <edewitt@mac.com>
-Date: Sat, 2 Jan 2027 00:40:47 +0000
+Date: Sat, 2 Jan 2027 12:35:52 +0000
 Subject: [PATCH] packaging: drop timestamp-generating scheme pre-action
 
 Keep the release tag's checked-in BuildNumber.xcconfig (261223.1710) so
 the MacPorts build does not rewrite the source tree.
 
+Source: AerialScreensaver/Aerial@fbc199a9f4c72806c4427b21b60210f576283803
+Upstream-Status: not-submitted
+Commit: eejd/swift-aerial@dc677c3705d9dc9e9a711bb3167db5974fc7b4db
 Upstream status: not submitted; MacPorts packaging patch
+
 ---
  .../xcshareddata/xcschemes/Aerial.xcscheme     | 18 ------------------
  1 file changed, 18 deletions(-)
