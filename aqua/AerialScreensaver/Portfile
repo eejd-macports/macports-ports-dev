@@ -255,6 +255,7 @@ xcode.build.settings-append \
 # spaces, quotes and other shell metacharacters in the work path stay safe.
 rename xcode::get_build_args xcode::get_build_args_unescaped
 proc xcode::get_build_args {args} {
+    global configure.sdkroot
     set projectDir [file normalize [file join [option build.dir] [file dirname [option xcode.project]]]]
     set result [xcode::get_build_args_unescaped {*}$args]
     set raw " OBJROOT=\"${projectDir}/build/\" SYMROOT=\"${projectDir}/build/\""
@@ -273,6 +274,11 @@ build {
     set xcode_project_arg [xcode::get_project_arg ${xcode.project}]
     set xcode_install_path_setting [xcode::get_install_path_setting \
                                         ${xcode.destroot.path} ${xcode.destroot.type}]
+    if {[regexp {^INSTALL_PATH="(.*)"$} ${xcode_install_path_setting} -> installPath]} {
+        set xcode_install_path_setting "INSTALL_PATH=[shellescape ${installPath}]"
+    } elseif {[regexp {^INSTALL_PATH=(.*)$} ${xcode_install_path_setting} -> installPath]} {
+        set xcode_install_path_setting "INSTALL_PATH=[shellescape ${installPath}]"
+    }
     set xcode_build_args [xcode::get_build_args]
 
     if {${xcode.scheme} ne ""} {
@@ -286,7 +292,7 @@ build {
                 foreach fragment ${build.args} { append cmd " ${fragment}" }
             }
             if {${xcode_install_path_setting} ne ""} {
-                append cmd " [shellescape ${xcode_install_path_setting}]"
+                append cmd " ${xcode_install_path_setting}"
             }
             append cmd " ${xcode_build_args} ${xcode.build.settings}"
             if {[info exists build.post_args]} {
@@ -310,7 +316,7 @@ build {
                 foreach fragment ${build.args} { append cmd " ${fragment}" }
             }
             if {${xcode_install_path_setting} ne ""} {
-                append cmd " [shellescape ${xcode_install_path_setting}]"
+                append cmd " ${xcode_install_path_setting}"
             }
             append cmd " ${xcode_build_args} ${xcode.build.settings}"
             if {[info exists build.post_args]} {
@@ -328,7 +334,7 @@ build {
                 foreach fragment ${build.args} { append cmd " ${fragment}" }
             }
                 if {${xcode_install_path_setting} ne ""} {
-                    append cmd " [shellescape ${xcode_install_path_setting}]"
+                    append cmd " ${xcode_install_path_setting}"
                 }
                 append cmd " ${xcode_build_args} ${xcode.build.settings}"
                 if {[info exists build.post_args]} {
