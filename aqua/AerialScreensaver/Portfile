@@ -62,7 +62,8 @@ checksums \
 # used. Generated from eejd/swift-aerial macports/patches/4.2.1.
 patchfiles \
     patch-macports-disable-sparkle.diff \
-    patch-macports-buildnumber.diff
+    patch-macports-buildnumber.diff \
+    patch-macports-xcode26-iosurface.diff
 patch.pre_args-replace  -p0 -p1
 
 use_xcode                   yes
@@ -309,7 +310,11 @@ post-destroot {
         error "Refusing to install: Sparkle content found in ${appdest}"
     }
     foreach bin [list ${appBin} ${appexBin}] {
-        if {[catch {exec /usr/bin/otool -L ${bin} 2>@1} libs] == 0 && [string match "*Sparkle*" ${libs}]} {
+        if {[catch {exec /usr/bin/otool -L ${bin} 2>@1} libs]} {
+            error "Could not inspect ${bin}: ${libs}"
+        }
+        set deps [join [lrange [split [string trim ${libs}] "\n"] 1 end] "\n"]
+        if {[string match "*Sparkle*" ${deps}]} {
             error "Refusing to install: ${bin} links Sparkle"
         }
     }
