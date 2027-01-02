@@ -210,8 +210,7 @@ build.pre_args-append \
     -onlyUsePackageVersionsFromResolvedFile \
     -skipPackageUpdates \
     -IDEPackageSupportDisableManifestSandbox=1 \
-    -IDEPackageSupportDisablePackageSandbox=1 \
-    -derivedDataPath ${workpath}/derived-data
+    -IDEPackageSupportDisablePackageSandbox=1
 
 build.args-append {OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'}
 
@@ -226,7 +225,9 @@ xcode.build.settings-append \
     ONLY_ACTIVE_ARCH=YES
 
 destroot {
-    set appSource ${workpath}/derived-data/Build/Products/Release/Aerial.app
+    # The xcode portgroup sets SYMROOT to ${worksrcpath}/build, which wins over
+    # a derivedDataPath; the product lands in build/Release.
+    set appSource ${worksrcpath}/build/Release/Aerial.app
     if {![file isdirectory ${appSource}]} {
         error "Built application not found at ${appSource}"
     }
