@@ -272,11 +272,17 @@ build {
     if {${xcode.scheme} ne ""} {
         foreach scheme ${xcode.scheme} {
             set cmd "${xcodebuildcmd}"
-            foreach fragment ${build.pre_args} { append cmd " ${fragment}" }
+            if {[info exists build.pre_args]} {
+                foreach fragment ${build.pre_args} { append cmd " ${fragment}" }
+            }
             append cmd " ${xcode_project_arg} -scheme [shellescape ${scheme}] ${xcode_configuration_arg}"
-            foreach fragment ${build.args} { append cmd " ${fragment}" }
+            if {[info exists build.args]} {
+                foreach fragment ${build.args} { append cmd " ${fragment}" }
+            }
             append cmd " ${xcode_install_path_setting} ${xcode_build_args} ${xcode.build.settings}"
-            foreach fragment ${build.post_args} { append cmd " ${fragment}" }
+            if {[info exists build.post_args]} {
+                foreach fragment ${build.post_args} { append cmd " ${fragment}" }
+            }
             system -W ${worksrcpath} ${cmd}
         }
     } else {
@@ -287,20 +293,32 @@ build {
         }
         if {${xcode_targets} eq ""} {
             set cmd "${xcodebuildcmd}"
-            foreach fragment ${build.pre_args} { append cmd " ${fragment}" }
+            if {[info exists build.pre_args]} {
+                foreach fragment ${build.pre_args} { append cmd " ${fragment}" }
+            }
             append cmd " ${xcode_project_arg} -alltargets ${xcode_configuration_arg}"
-            foreach fragment ${build.args} { append cmd " ${fragment}" }
+            if {[info exists build.args]} {
+                foreach fragment ${build.args} { append cmd " ${fragment}" }
+            }
             append cmd " ${xcode_install_path_setting} ${xcode_build_args} ${xcode.build.settings}"
-            foreach fragment ${build.post_args} { append cmd " ${fragment}" }
+            if {[info exists build.post_args]} {
+                foreach fragment ${build.post_args} { append cmd " ${fragment}" }
+            }
             system -W ${worksrcpath} ${cmd}
         } else {
             foreach target ${xcode_targets} {
                 set cmd "${xcodebuildcmd}"
+                if {[info exists build.pre_args]} {
                 foreach fragment ${build.pre_args} { append cmd " ${fragment}" }
+            }
                 append cmd " ${xcode_project_arg} -target [shellescape ${target}] ${xcode_configuration_arg}"
+                if {[info exists build.args]} {
                 foreach fragment ${build.args} { append cmd " ${fragment}" }
+            }
                 append cmd " ${xcode_install_path_setting} ${xcode_build_args} ${xcode.build.settings}"
+                if {[info exists build.post_args]} {
                 foreach fragment ${build.post_args} { append cmd " ${fragment}" }
+            }
                 system -W ${worksrcpath} ${cmd}
             }
         }
