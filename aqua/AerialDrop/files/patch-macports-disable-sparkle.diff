@@ -12,7 +12,7 @@ Commit: eejd/swift-aerial-drop@9cdb0c4e7b54eabaeef9c2a13ea8ffab2f152b1e
 Source: recomputed against YapWH1208/AerialDrop@v1.1.14
 Upstream status: not submitted; MacPorts packaging patch
 ---
- Package.resolved                              | 15 ----------
+ Package.resolved                              | 10 ++-------
  Package.swift                                 |  4 ---
  Scripts/build-app.sh                          | 30 +------------------
  Sources/AerialDrop/AerialDropApp.swift        | 23 ++++++++++++++
@@ -23,17 +23,14 @@ Upstream status: not submitted; MacPorts packaging patch
  .../Views/InlineUpdateControls.swift          |  2 ++
  Sources/AerialDrop/Views/SettingsView.swift   |  6 ++++
  Tests/AerialDropTests/AppUpdatesTests.swift   |  2 ++
- 11 files changed, 44 insertions(+), 48 deletions(-)
- delete mode 100644 Package.resolved
+ 11 files changed, 39 insertions(+), 43 deletions(-)
 
 diff --git a/Package.resolved b/Package.resolved
-deleted file mode 100644
-index d9d3ad7..0000000
 --- a/Package.resolved
-+++ /dev/null
-@@ -1,15 +0,0 @@
--{
--  "originHash" : "4f67a49a0241c7f2066d9080404cb1e6f83ecfbf6b67bb6fffe0e5797e6d7ba5",
++++ b/Package.resolved
+@@ -1,15 +1,5 @@
+ {
+   "originHash" : "4f67a49a0241c7f2066d9080404cb1e6f83ecfbf6b67bb6fffe0e5797e6d7ba5",
 -  "pins" : [
 -    {
 -      "identity" : "sparkle",
@@ -45,8 +42,9 @@ index d9d3ad7..0000000
 -      }
 -    }
 -  ],
--  "version" : 3
--}
++  "pins" : [],
+   "version" : 3
+ }
 diff --git a/Package.swift b/Package.swift
 index 54441aa..1932fcf 100644
 --- a/Package.swift
