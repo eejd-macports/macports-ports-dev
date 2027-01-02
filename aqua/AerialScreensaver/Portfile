@@ -166,17 +166,39 @@ post-patch {
 
         if {${subpath} eq "KeyboardShortcuts"} {
             set localPath ${worksrcpath}/Vendor/mediaremote-adapter
+            # JSON-encode the local package path once for both fields; paths
+            # may legitimately contain backslashes, quotes or control bytes.
+            set jsonPath ""
+            foreach ch [split ${localPath} ""] {
+                switch -- ${ch} {
+                    "\"" { append jsonPath "\\\"" }
+                    "\\" { append jsonPath "\\\\" }
+                    "\n" { append jsonPath "\\n" }
+                    "\r" { append jsonPath "\\r" }
+                    "\t" { append jsonPath "\\t" }
+                    "\b" { append jsonPath "\\b" }
+                    "\f" { append jsonPath "\\f" }
+                    default {
+                        scan ${ch} %c code
+                        if {${code} < 0x20} {
+                            append jsonPath [format "\\u%04x" ${code}]
+                        } else {
+                            append jsonPath ${ch}
+                        }
+                    }
+                }
+            }
             lappend dep_blocks "      \{
         \"basedOn\" : null,
         \"packageRef\" : \{
           \"identity\" : \"mediaremote-adapter\",
           \"kind\" : \"fileSystem\",
-          \"location\" : \"${localPath}\",
+          \"location\" : \"${jsonPath}\",
           \"name\" : \"MediaRemoteAdapter\"
         \},
         \"state\" : \{
           \"name\" : \"fileSystem\",
-          \"path\" : \"${localPath}\"
+          \"path\" : \"${jsonPath}\"
         \},
         \"subpath\" : \"mediaremote-adapter\"
       \}"
