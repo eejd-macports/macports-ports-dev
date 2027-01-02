@@ -108,7 +108,8 @@ post-destroot {
     if {[catch {exec /usr/bin/otool -L ${binary} 2>@1} libs]} {
         error "Could not inspect ${binary}: ${libs}"
     }
-    if {[string match "*Sparkle*" ${libs}]} {
+    set deps [join [lrange [split [string trim ${libs}] "\n"] 1 end] "\n"]
+    if {[string match "*Sparkle*" ${deps}]} {
         error "Refusing to install: ${name}.saver links Sparkle"
     }
     set link "${destroot}${screen_saver_dir}/${name}.saver"
