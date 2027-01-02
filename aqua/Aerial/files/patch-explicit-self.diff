@@ -1,13 +1,16 @@
-From be1bbf29c63ad4bf43e82217a02d172c8a8a6c7b Mon Sep 17 00:00:00 2001
+From 4d493da7647383b2902ab4e26cb24abb5a727831 Mon Sep 17 00:00:00 2001
 From: Eric DeWitt <edewitt@mac.com>
-Date: Sat, 2 Jan 2027 00:39:58 +0000
+Date: Sat, 2 Jan 2027 12:36:10 +0000
 Subject: [PATCH] Aerial: use explicit self in offline playback closure
 
 Older Swift 5.0 toolchains (Xcode < 12) reject implicit self for these
 members inside the escaping DispatchQueue closure.
 
-Source: danchr aqua/Aerial files/patch-explicit-self.diff, regenerated against JohnCoates/Aerial@v3.6.3
-Upstream status: not submitted; MacPorts legacy-toolchain fix
+Source: JohnCoates/Aerial@43daa78e8f71726c5818e1410a6044d4c37639c5
+Upstream-Status: not-submitted
+Commit: eejd/swift-aerial-legacy@4d493da7647383b2902ab4e26cb24abb5a727831
+Upstream status: not submitted; MacPorts legacy fix
+
 ---
  Aerial/Source/Views/AerialView.swift | 10 +++++-----
  1 file changed, 5 insertions(+), 5 deletions(-)

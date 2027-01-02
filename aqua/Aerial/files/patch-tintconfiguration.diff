@@ -1,6 +1,6 @@
-From 553e8b6037d49a121bf9950bd13f4c97c9541d62 Mon Sep 17 00:00:00 2001
+From 872bc8ca4f259ac677bb8f875515d8fac58de299 Mon Sep 17 00:00:00 2001
 From: Eric DeWitt <edewitt@mac.com>
-Date: Sat, 2 Jan 2027 00:39:25 +0000
+Date: Sat, 2 Jan 2027 12:36:09 +0000
 Subject: [PATCH] Aerial: drop NSTintConfiguration sidebar override for macOS
  10.15 SDK
 
@@ -8,8 +8,11 @@ NSTintConfiguration is unavailable in the macOS 10.15 SDK, which the
 MacPorts port still builds on. The method is @available(OSX 10.16, *) in
 upstream but is still type-checked against the older SDK.
 
-Source: danchr aqua/Aerial files/patch-tintconfiguration.diff, regenerated against JohnCoates/Aerial@v3.6.3
-Upstream status: not submitted; MacPorts legacy-toolchain fix
+Source: JohnCoates/Aerial@43daa78e8f71726c5818e1410a6044d4c37639c5
+Upstream-Status: not-submitted
+Commit: eejd/swift-aerial-legacy@872bc8ca4f259ac677bb8f875515d8fac58de299
+Upstream status: not submitted; MacPorts legacy fix
+
 ---
  Resources/MainUI/SidebarViewController.swift | 13 -------------
  1 file changed, 13 deletions(-)

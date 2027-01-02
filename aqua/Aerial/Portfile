@@ -55,16 +55,20 @@ set screen_saver_dir    "/Library/Screen Savers"
 # build settings
 xcode.scheme            Aerial
 xcode.configuration     Release
-# Xcode 27 rejects the project's historical 10.14 deployment target (minimum
-# supported is 12.0); override it without changing the pinned upstream source.
 xcode.build.settings-append \
                         SDKROOT=macosx \
-                        MACOSX_DEPLOYMENT_TARGET=12.0 \
                         DEVELOPMENT_TEAM= \
                         CODE_SIGN_IDENTITY= \
                         CODE_SIGNING_REQUIRED=NO \
                         MARKETING_VERSION=${version}
-build.pre_args-append   -derivedDataPath ${workpath}/derived-data
+# Xcode 27 rejects deployment targets below 12.0. Clamp only when that newer
+# toolchain would receive a lower target; older toolchains keep the PortGroup
+# target and the project's historical floor.
+if {[info exists xcodeversion] && [vercmp $xcodeversion 27.0] >= 0 \
+    && [info exists macosx_deployment_target] && [vercmp ${macosx_deployment_target} 12.0] < 0} {
+    xcode.build.settings-append MACOSX_DEPLOYMENT_TARGET=12.0
+}
+build.pre_args-append   "-derivedDataPath [shellescape ${workpath}/derived-data]"
 
 destroot {
     xinstall -d "${destroot}${prefix}${screen_saver_dir}"
@@ -86,18 +90,33 @@ post-destroot {
     if {[regexp {(?n)"SU[A-Za-z]+"} ${dump}]} {
         error "Refusing to install: SU* updater keys remain in ${plist}"
     }
-    set shortVersion [string trim [exec /usr/bin/plutil -extract CFBundleShortVersionString raw ${plist}]]
+    if {[catch {exec /usr/libexec/PlistBuddy -c {Print :CFBundleShortVersionString} [shellescape ${plist}] 2>@1} shortVersion]} {
+        error "Could not read CFBundleShortVersionString from ${plist}: ${shortVersion}"
+    }
+    set shortVersion [string trim ${shortVersion}]
     if {${shortVersion} ne "${version}"} {
         error "Unexpected CFBundleShortVersionString ${shortVersion}, expected ${version}"
     }
-    if {[string trim [exec /usr/bin/find ${saver} -iname *Sparkle*]] ne ""} {
-        error "Refusing to install: Sparkle content found in ${saver}"
+    set sparkleFrameworks [exec /usr/bin/find ${saver} -type d -iname Sparkle.framework -print]
+    if {[string trim ${sparkleFrameworks}] ne ""} {
+        error "Refusing to install: Sparkle.framework found in ${saver}: ${sparkleFrameworks}"
     }
-    if {[catch {exec /usr/bin/otool -L ${binary} 2>@1} libs] == 0 && [string match "*Sparkle*" ${libs}]} {
+    set sparkleDylibs [exec /usr/bin/find ${saver} -type f \( -iname "libSparkle*.dylib" -o -iname "Sparkle*.dylib" \) -print]
+    if {[string trim ${sparkleDylibs}] ne ""} {
+        error "Refusing to install: Sparkle dylib found in ${saver}: ${sparkleDylibs}"
+    }
+    if {[catch {exec /usr/bin/otool -L [shellescape ${binary}] 2>@1} libs]} {
+        error "Could not inspect ${binary}: ${libs}"
+    }
+    if {[string match "*Sparkle*" ${libs}]} {
         error "Refusing to install: ${name}.saver links Sparkle"
     }
-    if {![file type "${destroot}${screen_saver_dir}/${name}.saver"] eq "link"} {
+    set link "${destroot}${screen_saver_dir}/${name}.saver"
+    if {[file type $link] ne "link"} {
         error "Screen Savers symlink was not created"
+    }
+    if {[file readlink $link] ne "${prefix}${screen_saver_dir}/${name}.saver"} {
+        error "Screen Savers symlink points to [file readlink $link], expected ${prefix}${screen_saver_dir}/${name}.saver"
     }
 }
 
