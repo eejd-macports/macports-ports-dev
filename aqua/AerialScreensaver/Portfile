@@ -276,8 +276,22 @@ post-build {
     set builtApp [file normalize ${worksrcpath}/build/Release/Aerial.app]
     if {[file isdirectory ${builtApp}]} {
         set lsregister /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister
-        if {[catch {exec ${lsregister} -u -R ${builtApp} 2>@1} err]} {
-            error "Could not unregister scratch app ${builtApp}: ${err}"
+        # The recursive unregister callback can overwrite the root exit status,
+        # so verify the exact scratch path is absent before accepting success.
+        set unregisterError ""
+        catch {exec ${lsregister} -u -R ${builtApp} 2>@1} unregisterError
+        set dumpFile [file join ${workpath} lsregister-dump.txt]
+        if {[catch {exec ${lsregister} -dump > ${dumpFile} 2>@1} dumpError]} {
+            error "Could not inspect LaunchServices for ${builtApp}: ${dumpError}"
+        }
+        set code [catch {exec /usr/bin/grep -F -q -- ${builtApp} ${dumpFile}} grepResult grepOpts]
+        file delete -force ${dumpFile}
+        if {${code} == 0} {
+            error "Scratch app is still registered with LaunchServices: ${builtApp} ${unregisterError}"
+        }
+        set errcode [dict get ${grepOpts} -errorcode]
+        if {[lindex ${errcode} 0] ne "CHILDSTATUS" || [lindex ${errcode} 2] != 1} {
+            error "Could not verify scratch app removal for ${builtApp}: ${grepResult}"
         }
     }
 }
@@ -300,7 +314,7 @@ post-destroot {
         }
     }
     foreach signed [list ${appex} ${appdest}] {
-        if {[catch {exec /usr/bin/codesign -dv --verbose=4 [shellescape ${signed}] 2>@1} sig]} {
+        if {[catch {exec /usr/bin/codesign -dv --verbose=4 ${signed} 2>@1} sig]} {
             error "Could not inspect signature for ${signed}: ${sig}"
         }
         if {![string match "*runtime*" ${sig}]} {
