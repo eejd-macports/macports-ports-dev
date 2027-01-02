@@ -1,0 +1,37 @@
+From fe9d0a48e3d92964a75c73688d2c7003a4c3d80d Mon Sep 17 00:00:00 2001
+From: Eric DeWitt <edewitt@mac.com>
+Date: Sat, 2 Jan 2027 13:49:16 +0000
+Subject: [PATCH] build: bridge IOSurface for Xcode 26 SDK
+
+Pass the snapshot surface through IOSurfaceRef when calling
+IOSurfaceCreateXPCObject so the pinned Aerial 4.2.1 extension build compiles
+with both Xcode 26 and Xcode 27 SDKs.
+
+Source: AerialScreensaver/Aerial@fbc199a9f4c72806c4427b21b60210f576283803
+Upstream-Status: not-submitted
+Commit: eejd/swift-aerial@fe9d0a48e3d92964a75c73688d2c7003a4c3d80d
+Upstream status: not submitted; MacPorts packaging patch
+
+---
+ WallpaperExtension/Aerial4WallpaperExtension.swift | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/WallpaperExtension/Aerial4WallpaperExtension.swift b/WallpaperExtension/Aerial4WallpaperExtension.swift
+index 2f4df59..d472246 100644
+--- a/WallpaperExtension/Aerial4WallpaperExtension.swift
++++ b/WallpaperExtension/Aerial4WallpaperExtension.swift
+@@ -159,9 +159,10 @@ final class Aerial4WallpaperExtension: NSObject, AppExtension {
+                 return
+             }
+             let surface = Unmanaged<IOSurface>.fromOpaque(surfacePtr).takeUnretainedValue()
++            let surfaceRef = unsafeBitCast(surface, to: IOSurfaceRef.self)
+             let encodeXPC = unsafeBitCast(imp, to: EncodeXPCFunc.self)
+             ObjCException.attempt("WallpaperSnapshotXPC.encodeWithCoder:") {
+-                encodeXPC(coder, encodeXPCSel, IOSurfaceCreateXPCObject(surface), "surface")
++                encodeXPC(coder, encodeXPCSel, IOSurfaceCreateXPCObject(surfaceRef), "surface")
+             }
+             if shouldLogPath() {
+                 debugLog("  [Swizzle] snapshot encode: direct \"surface\" via \(type(of: coder)) (\(IOSurfaceGetWidth(surface))x\(IOSurfaceGetHeight(surface)))")
+-- 
+2.54.0 (Apple Git-157)
+

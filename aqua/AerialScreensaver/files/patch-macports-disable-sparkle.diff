@@ -1,0 +1,403 @@
+From 7bd51ef586e9aeea3534b7a94e66bffe52402717 Mon Sep 17 00:00:00 2001
+From: Eric DeWitt <edewitt@mac.com>
+Date: Sat, 2 Jan 2027 12:35:52 +0000
+Subject: [PATCH] build: disable Sparkle updater for MacPorts
+
+Compile out Sparkle in AppDelegate, SparkleGentleDelegate, AerialCommands,
+MainPopoverView, the Auto Updates settings route, update bar and release
+notes viewer under canImport(Sparkle); drop the Sparkle package/product
+references from project.pbxproj and Package.resolved and remove the
+SUFeedURL/SUPublicEDKey feed keys from Info.plist.
+
+Source: AerialScreensaver/Aerial@fbc199a9f4c72806c4427b21b60210f576283803
+Upstream-Status: not-submitted
+Commit: eejd/swift-aerial@7bd51ef586e9aeea3534b7a94e66bffe52402717
+Upstream status: not submitted; MacPorts packaging patch
+
+---
+ Aerial.xcodeproj/project.pbxproj                | 17 -----------------
+ .../xcshareddata/swiftpm/Package.resolved       |  9 ---------
+ Aerial/App/AerialCommands.swift                 |  6 ++++++
+ Aerial/App/AppDelegate.swift                    |  8 ++++++++
+ Aerial/App/SparkleGentleDelegate.swift          |  2 ++
+ Aerial/Info.plist                               |  4 ----
+ Aerial/UI/Info/ReleaseNotesWindow.swift         |  2 ++
+ Aerial/UI/Popover/MainPopoverView.swift         |  8 ++++++++
+ Aerial/UI/Popover/UpdateAvailableBarView.swift  |  2 ++
+ .../UI/Settings/Panels/AutoUpdatesPanel.swift   |  2 ++
+ Aerial/UI/Settings/SettingsView.swift           |  8 --------
+ 11 files changed, 30 insertions(+), 38 deletions(-)
+
+diff --git a/Aerial.xcodeproj/project.pbxproj b/Aerial.xcodeproj/project.pbxproj
+index 9136358..f2e2ad5 100644
+--- a/Aerial.xcodeproj/project.pbxproj
++++ b/Aerial.xcodeproj/project.pbxproj
+@@ -87,7 +87,6 @@
+ 		F0C061722E4F70580066F2C4 /* PrefsTime.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C060A32E4F70580066F2C4 /* PrefsTime.swift */; };
+ 		F0C0617F2E4F70580066F2C4 /* AVPlayerViewExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0608B2E4F70580066F2C4 /* AVPlayerViewExtension.swift */; };
+ 		F0C061802E4F70580066F2C4 /* PoiStringProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0607D2E4F70580066F2C4 /* PoiStringProvider.swift */; };
+-		F0C227872A12A5410053D5DA /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = F0C227862A12A5410053D5DA /* Sparkle */; };
+ 		F0C5B4292E8EBFFF00AEC15C /* PaperSaverKit in Frameworks */ = {isa = PBXBuildFile; productRef = F0C5B4282E8EBFFF00AEC15C /* PaperSaverKit */; };
+ 		F0C5B4312E8EDA9F00AEC15C /* BottomBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F03134162F1E8CB100C9EBD0 /* BottomBarView.swift */; };
+ 		F0CH00012F30000000000001 /* ContentHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CH00022F30000000000001 /* ContentHeader.swift */; };
+@@ -865,7 +864,6 @@
+ 			buildActionMask = 2147483647;
+ 			files = (
+ 				F0C5B4292E8EBFFF00AEC15C /* PaperSaverKit in Frameworks */,
+-				F0C227872A12A5410053D5DA /* Sparkle in Frameworks */,
+ 				F0KBS0012F50000000000001 /* KeyboardShortcuts in Frameworks */,
+ 				F0MRL0032F30000000000001 /* MediaRemoteAdapter in Frameworks */,
+ 			);
+@@ -1724,7 +1722,6 @@
+ 			);
+ 			name = Aerial;
+ 			packageProductDependencies = (
+-				F0C227862A12A5410053D5DA /* Sparkle */,
+ 				F0C5B4282E8EBFFF00AEC15C /* PaperSaverKit */,
+ 				F0KBS0022F50000000000001 /* KeyboardShortcuts */,
+ 				F0MRL0022F30000000000001 /* MediaRemoteAdapter */,
+@@ -1803,7 +1800,6 @@
+ 			);
+ 			mainGroup = 03CE4F4C24CB0CA700494D32;
+ 			packageReferences = (
+-				F0C227852A12A5410053D5DA /* XCRemoteSwiftPackageReference "Sparkle" */,
+ 				F0C5B4272E8EBFFF00AEC15C /* XCRemoteSwiftPackageReference "PaperSaver" */,
+ 				F0KBS0032F50000000000001 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+ 				F0MRL0012F30000000000001 /* XCLocalSwiftPackageReference "mediaremote-adapter" */,
+@@ -2665,14 +2661,6 @@
+ /* End XCLocalSwiftPackageReference section */
+ 
+ /* Begin XCRemoteSwiftPackageReference section */
+-		F0C227852A12A5410053D5DA /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+-			isa = XCRemoteSwiftPackageReference;
+-			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+-			requirement = {
+-				kind = upToNextMajorVersion;
+-				minimumVersion = 2.0.0;
+-			};
+-		};
+ 		F0C5B4272E8EBFFF00AEC15C /* XCRemoteSwiftPackageReference "PaperSaver" */ = {
+ 			isa = XCRemoteSwiftPackageReference;
+ 			repositoryURL = "https://github.com/AerialScreensaver/PaperSaver.git";
+@@ -2692,11 +2680,6 @@
+ /* End XCRemoteSwiftPackageReference section */
+ 
+ /* Begin XCSwiftPackageProductDependency section */
+-		F0C227862A12A5410053D5DA /* Sparkle */ = {
+-			isa = XCSwiftPackageProductDependency;
+-			package = F0C227852A12A5410053D5DA /* XCRemoteSwiftPackageReference "Sparkle" */;
+-			productName = Sparkle;
+-		};
+ 		F0C5B4282E8EBFFF00AEC15C /* PaperSaverKit */ = {
+ 			isa = XCSwiftPackageProductDependency;
+ 			package = F0C5B4272E8EBFFF00AEC15C /* XCRemoteSwiftPackageReference "PaperSaver" */;
+diff --git a/Aerial.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved b/Aerial.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+index 19bff42..4388bf2 100644
+--- a/Aerial.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
++++ b/Aerial.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+@@ -19,15 +19,6 @@
+         "version" : "0.4.3"
+       }
+     },
+-    {
+-      "identity" : "sparkle",
+-      "kind" : "remoteSourceControl",
+-      "location" : "https://github.com/sparkle-project/Sparkle",
+-      "state" : {
+-        "revision" : "21d8df80440b1ca3b65fa82e40782f1e5a9e6ba2",
+-        "version" : "2.9.0"
+-      }
+-    },
+     {
+       "identity" : "swift-argument-parser",
+       "kind" : "remoteSourceControl",
+diff --git a/Aerial/App/AerialCommands.swift b/Aerial/App/AerialCommands.swift
+index 570db29..d3f0d05 100644
+--- a/Aerial/App/AerialCommands.swift
++++ b/Aerial/App/AerialCommands.swift
+@@ -24,9 +24,11 @@ struct AerialCommands: Commands {
+                 AppPresentationController.shared.showAbout()
+             }
+         }
++        #if canImport(Sparkle)
+         CommandGroup(after: .appInfo) {
+             CheckForUpdatesMenuItem()
+         }
++        #endif
+         CommandGroup(replacing: .appSettings) {
+             Button("Settings…") {
+                 SettingsWindowController.show(via: openWindow)
+@@ -48,9 +50,11 @@ struct AerialCommands: Commands {
+                 NSWorkspace.shared.open(AboutContent.AboutLinks.discord)
+             }
+             Divider()
++            #if canImport(Sparkle)
+             Button("What's New in Aerial…") {
+                 ReleaseNotesWindowController.show()
+             }
++            #endif
+             Button("Export Diagnostics…") {
+                 DiagnosticsExporter.exportInteractively()
+             }
+@@ -60,6 +64,7 @@ struct AerialCommands: Commands {
+ 
+ // MARK: - Check for Updates
+ 
++#if canImport(Sparkle)
+ /// Mirrors Sparkle's `canCheckForUpdates` KVO flag for the menu item's
+ /// enabled state (same publisher `AutoUpdatesPanel` uses).
+ final class UpdaterMenuState: ObservableObject {
+@@ -86,6 +91,7 @@ private struct CheckForUpdatesMenuItem: View {
+         .disabled(!state.canCheckForUpdates)
+     }
+ }
++#endif
+ 
+ // MARK: - Playback
+ 
+diff --git a/Aerial/App/AppDelegate.swift b/Aerial/App/AppDelegate.swift
+index f1d026b..02ef6c7 100644
+--- a/Aerial/App/AppDelegate.swift
++++ b/Aerial/App/AppDelegate.swift
+@@ -6,7 +6,9 @@
+ //
+ 
+ import Cocoa
++#if canImport(Sparkle)
+ import Sparkle
++#endif
+ import SwiftUI
+ 
+ class AppDelegate: NSObject, NSApplicationDelegate {
+@@ -21,16 +23,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+     /// wait for the next launch.
+     private var ranFirstLaunchWizard = false
+ 
++    #if canImport(Sparkle)
+     // Sparkle
+     let sparkleGentleDelegate = SparkleGentleDelegate()
+     var sparkleController : SPUStandardUpdaterController
++    #endif
+ 
+     override init() {
+         // Before anything resolves a localized string: the interface
+         // language is fixed at the bundle's first lookup.
+         UILanguageOverride.applyAtLaunch()
+ 
++        #if canImport(Sparkle)
+         sparkleController = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: sparkleGentleDelegate, userDriverDelegate: sparkleGentleDelegate)
++        #endif
+         super.init()
+         AppDelegate.shared = self
+ 
+@@ -325,6 +331,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+         // Clean up mistaken folder from 3.9.9alpha2
+         checkAndCleanupMistakenFolder()
+ 
++        #if canImport(Sparkle)
+         // Start Sparkle updater explicitly so we can catch and log errors
+         do {
+             try sparkleController.updater.start()
+@@ -332,6 +339,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+         } catch {
+             errorLog("Sparkle updater failed to start: \(error)")
+         }
++        #endif
+ 
+         // Status item + popover (menu-bar presentation) — or nothing but
+         // a Dock badge reconcile (Dock presentation).
+diff --git a/Aerial/App/SparkleGentleDelegate.swift b/Aerial/App/SparkleGentleDelegate.swift
+index 9534611..43d0c9d 100644
+--- a/Aerial/App/SparkleGentleDelegate.swift
++++ b/Aerial/App/SparkleGentleDelegate.swift
+@@ -8,6 +8,7 @@
+ //  popping a modal behind the active window.
+ //
+ 
++#if canImport(Sparkle)
+ import Cocoa
+ import Sparkle
+ import UserNotifications
+@@ -138,3 +139,4 @@ final class SparkleGentleDelegate: NSObject, ObservableObject, SPUUpdaterDelegat
+         }
+     }
+ }
++#endif
+diff --git a/Aerial/Info.plist b/Aerial/Info.plist
+index 4e6a181..fc9cafc 100644
+--- a/Aerial/Info.plist
++++ b/Aerial/Info.plist
+@@ -37,10 +37,6 @@
+ 		<key>NSAllowsArbitraryLoads</key>
+ 		<true/>
+ 	</dict>
+-	<key>SUFeedURL</key>
+-	<string>https://aerialscreensaver.github.io/appcast.xml</string>
+-	<key>SUPublicEDKey</key>
+-	<string>8VgyFnUp44Aj4mvoEyrhru/WHllgXNzmnls+jrZ1xiY=</string>
+ 	<key>NSPrincipalClass</key>
+ 	<string>NSApplication</string>
+ 	<key>UTExportedTypeDeclarations</key>
+diff --git a/Aerial/UI/Info/ReleaseNotesWindow.swift b/Aerial/UI/Info/ReleaseNotesWindow.swift
+index da139d3..637df70 100644
+--- a/Aerial/UI/Info/ReleaseNotesWindow.swift
++++ b/Aerial/UI/Info/ReleaseNotesWindow.swift
+@@ -10,6 +10,7 @@
+ //  SwiftUI markdown view.
+ //
+ 
++#if canImport(Sparkle)
+ import AppKit
+ import Combine
+ import SwiftUI
+@@ -292,3 +293,4 @@ final class ReleaseNotesWindowController: NSWindowController {
+         MainActor.assumeIsolated { WindowFronting.front(window) }
+     }
+ }
++#endif
+diff --git a/Aerial/UI/Popover/MainPopoverView.swift b/Aerial/UI/Popover/MainPopoverView.swift
+index 4c002dc..d25b320 100644
+--- a/Aerial/UI/Popover/MainPopoverView.swift
++++ b/Aerial/UI/Popover/MainPopoverView.swift
+@@ -24,8 +24,10 @@ struct MainPopoverView: View {
+     @State private var screensaverNeedsSetup: Bool = false
+     @State private var solidBackground: Bool = Preferences.popoverSolidBackground
+ 
++    #if canImport(Sparkle)
+     @State private var updateAvailable: Bool = false
+     @State private var hasImmediateInstall: Bool = false
++    #endif
+ 
+     @ObservedObject private var visibility = PopoverVisibility.shared
+ 
+@@ -109,6 +111,7 @@ struct MainPopoverView: View {
+                 }
+             }
+ 
++            #if canImport(Sparkle)
+             if updateAvailable {
+                 Divider()
+                     .padding(.vertical, 8)
+@@ -121,6 +124,7 @@ struct MainPopoverView: View {
+                     }
+                 })
+             }
++            #endif
+ 
+             Divider()
+                 .padding(.top, 14)
+@@ -142,12 +146,14 @@ struct MainPopoverView: View {
+             if solidBackground { Color(NSColor.windowBackgroundColor).ignoresSafeArea() }
+         }
+         .tint(.aerial)
++        #if canImport(Sparkle)
+         .onReceive(updateAvailablePublisher) { newValue in
+             updateAvailable = newValue
+         }
+         .onReceive(immediateInstallPublisher) { newValue in
+             hasImmediateInstall = newValue
+         }
++        #endif
+         .onAppear {
+             refreshSetupChecks()
+         }
+@@ -163,6 +169,7 @@ struct MainPopoverView: View {
+ 
+     // MARK: - Private Methods
+ 
++    #if canImport(Sparkle)
+     private var updateAvailablePublisher: AnyPublisher<Bool, Never> {
+         guard let delegate = AppDelegate.shared?.sparkleGentleDelegate else {
+             return Just(false).eraseToAnyPublisher()
+@@ -178,6 +185,7 @@ struct MainPopoverView: View {
+             .map { $0 != nil }
+             .eraseToAnyPublisher()
+     }
++    #endif
+ 
+     /// Recompute the nag bars: nag for a role only if the user chose it at first
+     /// launch and it isn't currently the active wallpaper/screensaver. All three
+diff --git a/Aerial/UI/Popover/UpdateAvailableBarView.swift b/Aerial/UI/Popover/UpdateAvailableBarView.swift
+index e794fa2..517be50 100644
+--- a/Aerial/UI/Popover/UpdateAvailableBarView.swift
++++ b/Aerial/UI/Popover/UpdateAvailableBarView.swift
+@@ -5,6 +5,7 @@
+ //  Created by Guillaume Louel on 03/04/2026.
+ //
+ 
++#if canImport(Sparkle)
+ import SwiftUI
+ 
+ /// Orange notification bar shown when a Sparkle update is available
+@@ -43,3 +44,4 @@ struct UpdateAvailableBarView_Previews: PreviewProvider {
+             .frame(width: 300)
+     }
+ }
++#endif
+diff --git a/Aerial/UI/Settings/Panels/AutoUpdatesPanel.swift b/Aerial/UI/Settings/Panels/AutoUpdatesPanel.swift
+index d185de7..25d4299 100644
+--- a/Aerial/UI/Settings/Panels/AutoUpdatesPanel.swift
++++ b/Aerial/UI/Settings/Panels/AutoUpdatesPanel.swift
+@@ -5,6 +5,7 @@
+ //  Created by Guillaume Louel on 19/01/2026.
+ //
+ 
++#if canImport(Sparkle)
+ import Combine
+ import SwiftUI
+ import Sparkle
+@@ -278,3 +279,4 @@ struct AutoUpdatesPanel_Previews: PreviewProvider {
+             .frame(width: 500, height: 600)
+     }
+ }
++#endif
+diff --git a/Aerial/UI/Settings/SettingsView.swift b/Aerial/UI/Settings/SettingsView.swift
+index e18376f..03ddccc 100644
+--- a/Aerial/UI/Settings/SettingsView.swift
++++ b/Aerial/UI/Settings/SettingsView.swift
+@@ -18,7 +18,6 @@ enum SettingsPanel: String, CaseIterable, Identifiable {
+     case overlays = "Overlays"
+     case accessibility = "Accessibility"
+     case advanced = "Advanced"
+-    case autoUpdates = "Auto Updates"
+     case about = "About"
+ 
+     var id: String { rawValue }
+@@ -33,7 +32,6 @@ enum SettingsPanel: String, CaseIterable, Identifiable {
+         case .overlays: return String(localized: "Overlays")
+         case .accessibility: return String(localized: "Accessibility")
+         case .advanced: return String(localized: "Advanced")
+-        case .autoUpdates: return String(localized: "Auto Updates")
+         case .about: return String(localized: "About")
+         }
+     }
+@@ -54,8 +52,6 @@ enum SettingsPanel: String, CaseIterable, Identifiable {
+             return "tv"
+         case .accessibility:
+             return "accessibility"
+-        case .autoUpdates:
+-            return "gearshape"
+         case .advanced:
+             return "wrench.and.screwdriver"
+         case .about:
+@@ -79,8 +75,6 @@ enum SettingsPanel: String, CaseIterable, Identifiable {
+             return String(localized: "Activation & playback")
+         case .accessibility:
+             return String(localized: "Shortcuts & visuals")
+-        case .autoUpdates:
+-            return String(localized: "Via Sparkle")
+         case .advanced:
+             return String(localized: "Settings & tweaks")
+         case .about:
+@@ -180,8 +174,6 @@ struct SettingsView: View {
+                     ScreensaverSettingsPanel()
+                 case .accessibility:
+                     AccessibilityPanel()
+-                case .autoUpdates:
+-                    AutoUpdatesPanel()
+                 case .advanced:
+                     AdvancedSettingsPanel()
+                 case .about:
+-- 
+2.54.0 (Apple Git-157)
+

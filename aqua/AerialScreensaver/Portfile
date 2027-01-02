@@ -1,0 +1,479 @@
+# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- vim:fenc=utf-8:ft=tcl:et:sw=4:ts=4:sts=4
+
+PortSystem          1.0
+PortGroup           github 1.0
+PortGroup           xcode 1.0
+
+github.setup        AerialScreensaver Aerial 4.2.1 v
+name                AerialScreensaver
+github.tarball_from archive
+revision            0
+
+categories          aqua
+platforms           {darwin >= 25}
+supported_archs     arm64
+license             MIT
+maintainers         {github.com:eejd @eejd} openmaintainer
+
+description         Aerial 4 wallpaper and screen saver for macOS
+
+long_description    AerialScreensaver builds the Aerial 4 companion app with \
+                    its Aerial4WallpaperExtension extension, providing live \
+                    video wallpapers and the Aerial screen saver.
+
+homepage            https://github.com/AerialScreensaver/Aerial
+master_sites        ${github.master_sites}
+
+# Match only stable three-component release tags; reject beta/RC suffixes.
+github.livecheck.regex {([0-9]+[.][0-9]+[.][0-9]+)}
+
+# Upstream SPM dependencies pinned by the v4.2.1 package lock, fetched as
+# source archives so the build resolves nothing from the network.
+master_sites-append \
+    https://github.com/sindresorhus/KeyboardShortcuts/archive/1aef85578fdd4f9eaeeb8d53b7b4fc31bf08fe27.tar.gz?dummy=:ks \
+    https://github.com/AerialScreensaver/PaperSaver/archive/6d21cc89c01a84d86a17b62e9b8a6945c61ec5aa.tar.gz?dummy=:ps \
+    https://github.com/apple/swift-argument-parser/archive/6a52f3251125d74daf04fcbd5e6f08a75d074382.tar.gz?dummy=:sap
+
+distfiles-append \
+    KeyboardShortcuts-1aef85578fdd4f9eaeeb8d53b7b4fc31bf08fe27.tar.gz:ks \
+    PaperSaver-6d21cc89c01a84d86a17b62e9b8a6945c61ec5aa.tar.gz:ps \
+    swift-argument-parser-6a52f3251125d74daf04fcbd5e6f08a75d074382.tar.gz:sap
+
+checksums \
+    Aerial-4.2.1.tar.gz \
+        rmd160  802096237db2db052db88d3c57aa9c86e0c0fa26 \
+        sha256  2cfa3900015ffebed17cbd540b85f0712518fc7f43acbe143006773706ea7a41 \
+        size    2562164 \
+    KeyboardShortcuts-1aef85578fdd4f9eaeeb8d53b7b4fc31bf08fe27.tar.gz \
+        rmd160  4cc2240bcc2a682a057d629ecbd18ac008c9332e \
+        sha256  dd10018006badcc2c04faae596cac9cea5fb6dca0d7e1eba151393f49fce9d33 \
+        size    158762 \
+    PaperSaver-6d21cc89c01a84d86a17b62e9b8a6945c61ec5aa.tar.gz \
+        rmd160  b005edadb060ab0e3f7350a04367ca1e07ae5117 \
+        sha256  497577cadfb614899514cd488227f07700ec60bc049ca1397a7f347eb8d9db90 \
+        size    75168 \
+    swift-argument-parser-6a52f3251125d74daf04fcbd5e6f08a75d074382.tar.gz \
+        rmd160  440adf24694c675a1ea4aabe25775362257dff8c \
+        sha256  23ab82e8be3b82b199a008e0044229ae327a8824734d917b78bcdde64ce81ec1 \
+        size    709575
+
+# Sparkle is compiled out and its package references removed; the scheme
+# timestamp pre-action is dropped so the checked-in BuildNumber.xcconfig is
+# used. Generated from eejd/swift-aerial macports/patches/4.2.1.
+patchfiles \
+    patch-macports-disable-sparkle.diff \
+    patch-macports-buildnumber.diff \
+    patch-macports-xcode26-iosurface.diff
+patch.pre_args-replace  -p0 -p1
+
+use_xcode                   yes
+use_configure               no
+universal_variant           no
+macosx_deployment_target    26.0
+
+xcode.project               Aerial.xcodeproj
+xcode.scheme                Aerial
+xcode.configuration         Release
+
+# The app requires the macOS 26 SDK, arm64 and Xcode's Swift 6.2+ toolchain.
+pre-configure {
+    if {${configure.build_arch} ne "arm64"} {
+        ui_error "${name} @${version} requires arm64."
+        return -code error "unsupported architecture"
+    }
+    if {![info exists xcodeversion] || $xcodeversion eq "none" || [vercmp $xcodeversion 26.0] < 0} {
+        ui_error "${name} @${version} requires Xcode 26.0 or later (macOS 26 SDK, Swift 6.2+)."
+        return -code error "incompatible Xcode version"
+    }
+    if {[catch {exec /usr/bin/xcrun --sdk macosx --show-sdk-version 2>@1} sdkVersion]} {
+        ui_error "Could not determine the macOS SDK version: ${sdkVersion}"
+        return -code error "unable to determine SDK version"
+    }
+    if {[vercmp $sdkVersion 26.0] < 0} {
+        ui_error "${name} @${version} requires the macOS 26 SDK or newer (found ${sdkVersion})."
+        return -code error "incompatible macOS SDK"
+    }
+    if {[catch {exec /usr/bin/xcrun swift --version 2>@1} swiftVersionOutput]} {
+        ui_error "Could not run the Swift toolchain: ${swiftVersionOutput}"
+        return -code error "unable to determine Swift version"
+    }
+    if {![regexp {Swift version ([0-9]+(\.[0-9]+)+)} $swiftVersionOutput -> swiftVersion swiftUpdate]} {
+        ui_error "Could not parse the Swift version from: ${swiftVersionOutput}"
+        return -code error "unable to determine Swift version"
+    }
+    if {[vercmp $swiftVersion 6.2] < 0} {
+        ui_error "${name} @${version} requires Swift 6.2 or newer (found ${swiftVersion})."
+        return -code error "incompatible Swift version"
+    }
+}
+
+# Reconstruct Xcode's cloned-source-packages directory from the checksummed
+# source archives so the build resolves nothing from the network.
+post-patch {
+    set spmdir     ${workpath}/spm
+    set checkouts  ${spmdir}/checkouts
+    file mkdir ${checkouts}
+
+    set git    /usr/bin/git
+    set gitcfg "-c user.name=macports -c user.email=macports@localhost -c commit.gpgsign=false -c init.defaultBranch=main -c gc.auto=0"
+    set gitenv "env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY\
+ -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_CEILING_DIRECTORIES -u GIT_PREFIX\
+ -u GIT_COMMON_DIR -u GIT_NAMESPACE"
+
+    set deps {
+        {KeyboardShortcuts KeyboardShortcuts-1aef85578fdd4f9eaeeb8d53b7b4fc31bf08fe27 keyboardshortcuts https://github.com/sindresorhus/KeyboardShortcuts KeyboardShortcuts 2.4.0}
+        {PaperSaver PaperSaver-6d21cc89c01a84d86a17b62e9b8a6945c61ec5aa papersaver https://github.com/AerialScreensaver/PaperSaver.git PaperSaver 0.4.3}
+        {swift-argument-parser swift-argument-parser-6a52f3251125d74daf04fcbd5e6f08a75d074382 swift-argument-parser https://github.com/apple/swift-argument-parser swift-argument-parser 1.8.2}
+    }
+
+    set dep_blocks {}
+    set pin_blocks {}
+    foreach d ${deps} {
+        lassign $d subpath extdir identity location pkgname pkgver
+        file rename [file join ${workpath} ${extdir}] [file join ${checkouts} ${subpath}]
+        system -W [file join ${checkouts} ${subpath}] \
+            "${gitenv} ${git} ${gitcfg} init -q && ${gitenv} ${git} ${gitcfg} add -A\
+ && ${gitenv} ${git} ${gitcfg} commit -q -m vendored"
+        set sha [exec {*}${gitenv} ${git} -C [file join ${checkouts} ${subpath}] rev-parse HEAD]
+
+        lappend dep_blocks "      \{
+        \"basedOn\" : null,
+        \"packageRef\" : \{
+          \"identity\" : \"${identity}\",
+          \"kind\" : \"remoteSourceControl\",
+          \"location\" : \"${location}\",
+          \"name\" : \"${pkgname}\"
+        \},
+        \"state\" : \{
+          \"checkoutState\" : \{
+            \"revision\" : \"${sha}\",
+            \"version\" : \"${pkgver}\"
+          \},
+          \"name\" : \"sourceControlCheckout\"
+        \},
+        \"subpath\" : \"${subpath}\"
+      \}"
+
+        lappend pin_blocks "    \{
+      \"identity\" : \"${identity}\",
+      \"kind\" : \"remoteSourceControl\",
+      \"location\" : \"${location}\",
+      \"state\" : \{
+        \"revision\" : \"${sha}\",
+        \"version\" : \"${pkgver}\"
+      \}
+    \}"
+
+        if {${subpath} eq "KeyboardShortcuts"} {
+            set localPath ${worksrcpath}/Vendor/mediaremote-adapter
+            # JSON-encode the local package path once for both fields; paths
+            # may legitimately contain backslashes, quotes or control bytes.
+            set jsonPath ""
+            foreach ch [split ${localPath} ""] {
+                switch -- ${ch} {
+                    "\"" { append jsonPath "\\\"" }
+                    "\\" { append jsonPath "\\\\" }
+                    "\n" { append jsonPath "\\n" }
+                    "\r" { append jsonPath "\\r" }
+                    "\t" { append jsonPath "\\t" }
+                    "\b" { append jsonPath "\\b" }
+                    "\f" { append jsonPath "\\f" }
+                    default {
+                        scan ${ch} %c code
+                        if {${code} < 0x20} {
+                            append jsonPath [format "\\u%04x" ${code}]
+                        } else {
+                            append jsonPath ${ch}
+                        }
+                    }
+                }
+            }
+            lappend dep_blocks "      \{
+        \"basedOn\" : null,
+        \"packageRef\" : \{
+          \"identity\" : \"mediaremote-adapter\",
+          \"kind\" : \"fileSystem\",
+          \"location\" : \"${jsonPath}\",
+          \"name\" : \"MediaRemoteAdapter\"
+        \},
+        \"state\" : \{
+          \"name\" : \"fileSystem\",
+          \"path\" : \"${jsonPath}\"
+        \},
+        \"subpath\" : \"mediaremote-adapter\"
+      \}"
+        }
+    }
+
+    set ws [open [file join ${spmdir} workspace-state.json] w]
+    puts ${ws} "\{"
+    puts ${ws} "  \"object\" : \{"
+    puts ${ws} "    \"artifacts\" : \[\],"
+    puts ${ws} "    \"dependencies\" : \["
+    puts ${ws} [join ${dep_blocks} ",\n"]
+    puts ${ws} "    \],"
+    puts ${ws} "    \"prebuilts\" : \[\]"
+    puts ${ws} "  \},"
+    puts ${ws} "  \"version\" : 7"
+    puts ${ws} "\}"
+    close ${ws}
+
+    set resolvedPath ${worksrcpath}/Aerial.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+    file mkdir [file dirname ${resolvedPath}]
+    set pr [open ${resolvedPath} w]
+    puts ${pr} "\{"
+    puts ${pr} "  \"pins\" : \["
+    puts ${pr} [join ${pin_blocks} ",\n"]
+    puts ${pr} "  \],"
+    puts ${pr} "  \"version\" : 3"
+    puts ${pr} "\}"
+    close ${pr}
+}
+
+build.pre_args-append \
+    -clonedSourcePackagesDirPath [shellescape ${workpath}/spm] \
+    -disableAutomaticPackageResolution \
+    -onlyUsePackageVersionsFromResolvedFile \
+    -skipPackageUpdates \
+    -IDEPackageSupportDisableManifestSandbox=1 \
+    -IDEPackageSupportDisablePackageSandbox=1
+
+build.args-append {OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'}
+
+xcode.build.settings-append \
+    SDKROOT=macosx \
+    DEVELOPMENT_TEAM= \
+    CODE_SIGN_IDENTITY= \
+    CODE_SIGNING_REQUIRED=NO \
+    CODE_SIGNING_ALLOWED=NO \
+    ENABLE_USER_SCRIPT_SANDBOXING=NO \
+    ARCHS=arm64 \
+    ONLY_ACTIVE_ARCH=YES
+
+# Xcode's PortGroup embeds the work path in a double-quoted `cd` and in
+# double-quoted OBJROOT/SYMROOT arguments. Override its build command so
+# spaces, quotes and other shell metacharacters in the work path stay safe.
+proc xcode::shell_quote {value} {
+    # POSIX single quotes preserve newlines; shellescape turns a newline into
+    # backslash-newline, which the shell removes as a line continuation.
+    return "'[string map {"'" "'\\''"} ${value}]'"
+}
+rename xcode::get_build_args xcode::get_build_args_unescaped
+proc xcode::get_build_args {args} {
+    global configure.sdkroot
+    set projectDir [file normalize [file join [option build.dir] [file dirname [option xcode.project]]]]
+    set result [xcode::get_build_args_unescaped {*}$args]
+    set raw " OBJROOT=\"${projectDir}/build/\" SYMROOT=\"${projectDir}/build/\""
+    set escaped " OBJROOT=[xcode::shell_quote ${projectDir}/build/] SYMROOT=[xcode::shell_quote ${projectDir}/build/]"
+    set result [string map [list ${raw} ${escaped}] ${result}]
+    if {[info exists configure.sdkroot] && ${configure.sdkroot} ne ""} {
+        set rawSdk " SDKROOT=\"${configure.sdkroot}\""
+        set escapedSdk " SDKROOT=[xcode::shell_quote ${configure.sdkroot}]"
+        set result [string map [list ${rawSdk} ${escapedSdk}] ${result}]
+    }
+    return ${result}
+}
+
+build {
+    set xcode_configuration_arg [xcode::get_configuration_arg ${xcode.configuration}]
+    set xcode_project_arg [xcode::get_project_arg ${xcode.project}]
+    set xcode_install_path_setting [xcode::get_install_path_setting \
+                                        ${xcode.destroot.path} ${xcode.destroot.type}]
+    if {[regexp {^INSTALL_PATH="(.*)"$} ${xcode_install_path_setting} -> installPath]} {
+        set xcode_install_path_setting "INSTALL_PATH=[xcode::shell_quote ${installPath}]"
+    } elseif {[regexp {^INSTALL_PATH=(.*)$} ${xcode_install_path_setting} -> installPath]} {
+        set xcode_install_path_setting "INSTALL_PATH=[xcode::shell_quote ${installPath}]"
+    }
+    set xcode_build_args [xcode::get_build_args]
+
+    if {${xcode.scheme} ne ""} {
+        foreach scheme ${xcode.scheme} {
+            set cmd "${xcodebuildcmd}"
+            if {[info exists build.pre_args]} {
+                foreach fragment ${build.pre_args} { append cmd " ${fragment}" }
+            }
+            append cmd " ${xcode_project_arg} -scheme [shellescape ${scheme}] ${xcode_configuration_arg}"
+            if {[info exists build.args]} {
+                foreach fragment ${build.args} { append cmd " ${fragment}" }
+            }
+            if {${xcode_install_path_setting} ne ""} {
+                append cmd " ${xcode_install_path_setting}"
+            }
+            append cmd " ${xcode_build_args} ${xcode.build.settings}"
+            if {[info exists build.post_args]} {
+                foreach fragment ${build.post_args} { append cmd " ${fragment}" }
+            }
+            system -W ${worksrcpath} ${cmd}
+        }
+    } else {
+        if {${xcode.target} ne ""} {
+            set xcode_targets ${xcode.target}
+        } else {
+            set xcode_targets ${build.target}
+        }
+        if {${xcode_targets} eq ""} {
+            set cmd "${xcodebuildcmd}"
+            if {[info exists build.pre_args]} {
+                foreach fragment ${build.pre_args} { append cmd " ${fragment}" }
+            }
+            append cmd " ${xcode_project_arg} -alltargets ${xcode_configuration_arg}"
+            if {[info exists build.args]} {
+                foreach fragment ${build.args} { append cmd " ${fragment}" }
+            }
+            if {${xcode_install_path_setting} ne ""} {
+                append cmd " ${xcode_install_path_setting}"
+            }
+            append cmd " ${xcode_build_args} ${xcode.build.settings}"
+            if {[info exists build.post_args]} {
+                foreach fragment ${build.post_args} { append cmd " ${fragment}" }
+            }
+            system -W ${worksrcpath} ${cmd}
+        } else {
+            foreach target ${xcode_targets} {
+                set cmd "${xcodebuildcmd}"
+                if {[info exists build.pre_args]} {
+                foreach fragment ${build.pre_args} { append cmd " ${fragment}" }
+            }
+                append cmd " ${xcode_project_arg} -target [shellescape ${target}] ${xcode_configuration_arg}"
+                if {[info exists build.args]} {
+                foreach fragment ${build.args} { append cmd " ${fragment}" }
+            }
+                if {${xcode_install_path_setting} ne ""} {
+                    append cmd " ${xcode_install_path_setting}"
+                }
+                append cmd " ${xcode_build_args} ${xcode.build.settings}"
+                if {[info exists build.post_args]} {
+                foreach fragment ${build.post_args} { append cmd " ${fragment}" }
+            }
+                system -W ${worksrcpath} ${cmd}
+            }
+        }
+    }
+}
+
+destroot {
+    # The xcode portgroup sets SYMROOT to ${worksrcpath}/build, which wins over
+    # a derivedDataPath; the product lands in build/Release.
+    set appSource ${worksrcpath}/build/Release/Aerial.app
+    if {![file isdirectory ${appSource}]} {
+        error "Built application not found at ${appSource}"
+    }
+    set appdest ${destroot}${applications_dir}/Aerial.app
+    xinstall -d ${destroot}${applications_dir}
+    copy ${appSource} ${appdest}
+
+    set appex ${appdest}/Contents/Extensions/Aerial4WallpaperExtension.appex
+    if {![file isdirectory ${appex}]} {
+        error "Missing extension bundle at ${appex}"
+    }
+
+    # Ship the notices required by the bundled third-party binaries.
+    set licenses ${appdest}/Contents/Resources/Licenses
+    xinstall -d ${licenses}
+    foreach {src dst} [list \
+        ${worksrcpath}/LICENSE Aerial.txt \
+        ${worksrcpath}/Vendor/mediaremote-adapter/LICENSE MediaRemoteAdapter.txt \
+        ${workpath}/spm/checkouts/KeyboardShortcuts/license KeyboardShortcuts.txt \
+        ${workpath}/spm/checkouts/PaperSaver/LICENSE PaperSaver.txt \
+        ${workpath}/spm/checkouts/swift-argument-parser/LICENSE.txt swift-argument-parser.txt] {
+        if {![file isfile ${src}]} {
+            error "Missing license notice: ${src}"
+        }
+        copy ${src} ${licenses}/${dst}
+    }
+
+    # Sign inside-out with ad-hoc identities, preserving runtime and entitlements.
+    foreach fw [glob -nocomplain -directory ${appdest}/Contents/Frameworks -types d *.framework] {
+        system "/usr/bin/codesign --force --sign - [shellescape ${fw}]"
+    }
+    foreach fw [glob -nocomplain -directory ${appex}/Contents/Frameworks -types d *.framework] {
+        system "/usr/bin/codesign --force --sign - [shellescape ${fw}]"
+    }
+    system "/usr/bin/codesign --force --sign - --options runtime --entitlements [shellescape ${worksrcpath}/WallpaperExtension/Aerial4WallpaperExtension.entitlements] [shellescape ${appex}]"
+    system "/usr/bin/codesign --force --sign - --options runtime --entitlements [shellescape ${worksrcpath}/Aerial/Aerial.entitlements] [shellescape ${appdest}]"
+    system "/usr/bin/codesign --verify --deep --strict --verbose=2 [shellescape ${appdest}]"
+}
+
+# Xcode's build registers the scratch app with LaunchServices; remove only that
+# path so the staged build does not leave a second copy of the extension.
+post-build {
+    set builtApp [file normalize ${worksrcpath}/build/Release/Aerial.app]
+    if {[file isdirectory ${builtApp}]} {
+        set lsregister /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister
+        # The recursive unregister callback can overwrite the root exit status,
+        # so verify the exact scratch path is absent before accepting success.
+        set unregisterError ""
+        catch {exec ${lsregister} -u -R ${builtApp} 2>@1} unregisterError
+        set dumpFile [file join ${workpath} lsregister-dump.txt]
+        if {[catch {exec ${lsregister} -dump > ${dumpFile} 2>@1} dumpError]} {
+            error "Could not inspect LaunchServices for ${builtApp}: ${dumpError}"
+        }
+        set code [catch {exec /usr/bin/grep -F -q -- ${builtApp} ${dumpFile}} grepResult grepOpts]
+        file delete -force ${dumpFile}
+        if {${code} == 0} {
+            error "Scratch app is still registered with LaunchServices: ${builtApp} ${unregisterError}"
+        }
+        set errcode [dict get ${grepOpts} -errorcode]
+        if {[lindex ${errcode} 0] ne "CHILDSTATUS" || [lindex ${errcode} 2] != 1} {
+            error "Could not verify scratch app removal for ${builtApp}: ${grepResult}"
+        }
+    }
+}
+
+# Refuse to package an updater, feed metadata or wrong bundle identity.
+post-destroot {
+    set appdest ${destroot}${applications_dir}/Aerial.app
+    set appex   ${appdest}/Contents/Extensions/Aerial4WallpaperExtension.appex
+    set appPlist    ${appdest}/Contents/Info.plist
+    set appexPlist  ${appex}/Contents/Info.plist
+    set appBin      ${appdest}/Contents/MacOS/Aerial
+    set appexBin    ${appex}/Contents/MacOS/Aerial4WallpaperExtension
+
+    if {[string trim [exec /usr/bin/find ${appdest} -iname *Sparkle*]] ne ""} {
+        error "Refusing to install: Sparkle content found in ${appdest}"
+    }
+    foreach bin [list ${appBin} ${appexBin}] {
+        if {[catch {exec /usr/bin/otool -L ${bin} 2>@1} libs]} {
+            error "Could not inspect ${bin}: ${libs}"
+        }
+        set deps [join [lrange [split [string trim ${libs}] "\n"] 1 end] "\n"]
+        if {[string match "*Sparkle*" ${deps}]} {
+            error "Refusing to install: ${bin} links Sparkle"
+        }
+    }
+    foreach signed [list ${appex} ${appdest}] {
+        if {[catch {exec /usr/bin/codesign -dv --verbose=4 ${signed} 2>@1} sig]} {
+            error "Could not inspect signature for ${signed}: ${sig}"
+        }
+        if {![string match "*runtime*" ${sig}]} {
+            error "Missing hardened runtime on ${signed}"
+        }
+    }
+    foreach plist [list ${appPlist} ${appexPlist}] {
+        if {[catch {exec /usr/bin/plutil -p ${plist} 2>@1} dump]} {
+            error "Could not inspect ${plist}: ${dump}"
+        }
+        if {[regexp {(?n)"SU[A-Za-z]+"} ${dump}]} {
+            error "Refusing to install: SU* updater keys remain in ${plist}"
+        }
+    }
+
+    set appID   [string trim [exec /usr/bin/plutil -extract CFBundleIdentifier raw ${appPlist}]]
+    set appexID [string trim [exec /usr/bin/plutil -extract CFBundleIdentifier raw ${appexPlist}]]
+    if {${appID} ne "com.glouel.Aerial-App"} {
+        error "Unexpected app bundle identifier: ${appID}"
+    }
+    if {${appexID} ne "com.glouel.Aerial-App.Aerial4WallpaperExtension"} {
+        error "Unexpected extension bundle identifier: ${appexID}"
+    }
+}
+
+notes "
+AerialScreensaver installs Aerial.app with its Aerial4WallpaperExtension in \
+${applications_dir}. Launch the app once to complete its own first-run setup; \
+selecting it as wallpaper or screen saver remains user-driven and does not \
+change the other Aerial apps' selections.
+
+Updates for AerialScreensaver are owned by MacPorts: run \
+\`sudo port upgrade AerialScreensaver\` (or \`sudo port selfupdate && sudo port upgrade outdated\`).
+"
