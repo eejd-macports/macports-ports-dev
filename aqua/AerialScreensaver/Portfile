@@ -250,6 +250,48 @@ xcode.build.settings-append \
     ARCHS=arm64 \
     ONLY_ACTIVE_ARCH=YES
 
+# Xcode's PortGroup embeds the work path in a double-quoted `cd` and in
+# double-quoted OBJROOT/SYMROOT arguments. Override its build command so
+# spaces, quotes and other shell metacharacters in the work path stay safe.
+rename xcode::get_build_args xcode::get_build_args_unescaped
+proc xcode::get_build_args {args} {
+    set projectDir [file normalize [file join [option build.dir] [file dirname [option xcode.project]]]]
+    set result [xcode::get_build_args_unescaped {*}$args]
+    set raw " OBJROOT=\"${projectDir}/build/\" SYMROOT=\"${projectDir}/build/\""
+    set escaped " OBJROOT=[shellescape ${projectDir}/build/] SYMROOT=[shellescape ${projectDir}/build/]"
+    return [string map [list ${raw} ${escaped}] ${result}]
+}
+
+build {
+    set xcode_configuration_arg [xcode::get_configuration_arg ${xcode.configuration}]
+    set xcode_project_arg [xcode::get_project_arg ${xcode.project}]
+    set xcode_install_path_setting [xcode::get_install_path_setting \
+                                        ${xcode.destroot.path} ${xcode.destroot.type}]
+    set xcode_build_args [xcode::get_build_args]
+
+    if {${xcode.scheme} ne ""} {
+        foreach scheme ${xcode.scheme} {
+            set cmd "${xcodebuildcmd} ${build.pre_args} ${xcode_project_arg} -scheme [shellescape ${scheme}] ${xcode_configuration_arg} ${build.args} ${xcode_install_path_setting} ${xcode_build_args} ${xcode.build.settings} ${build.post_args}"
+            system -W ${worksrcpath} ${cmd}
+        }
+    } else {
+        if {${xcode.target} ne ""} {
+            set xcode_targets ${xcode.target}
+        } else {
+            set xcode_targets ${build.target}
+        }
+        if {${xcode_targets} eq ""} {
+            set cmd "${xcodebuildcmd} ${build.pre_args} ${xcode_project_arg} -alltargets ${xcode_configuration_arg} ${build.args} ${xcode_install_path_setting} ${xcode_build_args} ${xcode.build.settings} ${build.post_args}"
+            system -W ${worksrcpath} ${cmd}
+        } else {
+            foreach target ${xcode_targets} {
+                set cmd "${xcodebuildcmd} ${build.pre_args} ${xcode_project_arg} -target [shellescape ${target}] ${xcode_configuration_arg} ${build.args} ${xcode_install_path_setting} ${xcode_build_args} ${xcode.build.settings} ${build.post_args}"
+                system -W ${worksrcpath} ${cmd}
+            }
+        }
+    }
+}
+
 destroot {
     # The xcode portgroup sets SYMROOT to ${worksrcpath}/build, which wins over
     # a derivedDataPath; the product lands in build/Release.
