@@ -253,17 +253,22 @@ xcode.build.settings-append \
 # Xcode's PortGroup embeds the work path in a double-quoted `cd` and in
 # double-quoted OBJROOT/SYMROOT arguments. Override its build command so
 # spaces, quotes and other shell metacharacters in the work path stay safe.
+proc xcode::shell_quote {value} {
+    # POSIX single quotes preserve newlines; shellescape turns a newline into
+    # backslash-newline, which the shell removes as a line continuation.
+    return "'[string map {"'" "'\\''"} ${value}]'"
+}
 rename xcode::get_build_args xcode::get_build_args_unescaped
 proc xcode::get_build_args {args} {
     global configure.sdkroot
     set projectDir [file normalize [file join [option build.dir] [file dirname [option xcode.project]]]]
     set result [xcode::get_build_args_unescaped {*}$args]
     set raw " OBJROOT=\"${projectDir}/build/\" SYMROOT=\"${projectDir}/build/\""
-    set escaped " OBJROOT=[shellescape ${projectDir}/build/] SYMROOT=[shellescape ${projectDir}/build/]"
+    set escaped " OBJROOT=[xcode::shell_quote ${projectDir}/build/] SYMROOT=[xcode::shell_quote ${projectDir}/build/]"
     set result [string map [list ${raw} ${escaped}] ${result}]
     if {[info exists configure.sdkroot] && ${configure.sdkroot} ne ""} {
         set rawSdk " SDKROOT=\"${configure.sdkroot}\""
-        set escapedSdk " SDKROOT=[shellescape ${configure.sdkroot}]"
+        set escapedSdk " SDKROOT=[xcode::shell_quote ${configure.sdkroot}]"
         set result [string map [list ${rawSdk} ${escapedSdk}] ${result}]
     }
     return ${result}
@@ -275,9 +280,9 @@ build {
     set xcode_install_path_setting [xcode::get_install_path_setting \
                                         ${xcode.destroot.path} ${xcode.destroot.type}]
     if {[regexp {^INSTALL_PATH="(.*)"$} ${xcode_install_path_setting} -> installPath]} {
-        set xcode_install_path_setting "INSTALL_PATH=[shellescape ${installPath}]"
+        set xcode_install_path_setting "INSTALL_PATH=[xcode::shell_quote ${installPath}]"
     } elseif {[regexp {^INSTALL_PATH=(.*)$} ${xcode_install_path_setting} -> installPath]} {
-        set xcode_install_path_setting "INSTALL_PATH=[shellescape ${installPath}]"
+        set xcode_install_path_setting "INSTALL_PATH=[xcode::shell_quote ${installPath}]"
     }
     set xcode_build_args [xcode::get_build_args]
 
