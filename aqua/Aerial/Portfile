@@ -90,7 +90,7 @@ post-destroot {
     if {[regexp {(?n)"SU[A-Za-z]+"} ${dump}]} {
         error "Refusing to install: SU* updater keys remain in ${plist}"
     }
-    if {[catch {exec /usr/libexec/PlistBuddy -c {Print :CFBundleShortVersionString} [shellescape ${plist}] 2>@1} shortVersion]} {
+    if {[catch {exec /usr/libexec/PlistBuddy -c {Print :CFBundleShortVersionString} ${plist} 2>@1} shortVersion]} {
         error "Could not read CFBundleShortVersionString from ${plist}: ${shortVersion}"
     }
     set shortVersion [string trim ${shortVersion}]
@@ -105,7 +105,7 @@ post-destroot {
     if {[string trim ${sparkleDylibs}] ne ""} {
         error "Refusing to install: Sparkle dylib found in ${saver}: ${sparkleDylibs}"
     }
-    if {[catch {exec /usr/bin/otool -L [shellescape ${binary}] 2>@1} libs]} {
+    if {[catch {exec /usr/bin/otool -L ${binary} 2>@1} libs]} {
         error "Could not inspect ${binary}: ${libs}"
     }
     if {[string match "*Sparkle*" ${libs}]} {
