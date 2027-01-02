@@ -1,0 +1,44 @@
+From b6ecefed78ee26c325515130035d5e624ddc9720 Mon Sep 17 00:00:00 2001
+From: Eric DeWitt <edewitt@mac.com>
+Date: Sat, 2 Jan 2027 14:42:42 +0000
+Subject: [PATCH] Aerial: replace negative availability check for Catalina
+ toolchain
+
+Use a positive #available check in canHDR() so Swift 5.0-5.5 toolchains
+(Xcode on Catalina) can parse the saver target while preserving the
+macOS 13.0-13.3 HDR disable and 13.4+ behavior.
+
+Source: JohnCoates/Aerial@43daa78e8f71726c5818e1410a6044d4c37639c5
+Upstream-Status: not-submitted
+Commit: eejd/swift-aerial-legacy@b6ecefed78ee26c325515130035d5e624ddc9720
+Upstream status: not submitted; MacPorts legacy fix
+---
+ Aerial/Source/Models/Aerial.swift | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/Aerial/Source/Models/Aerial.swift b/Aerial/Source/Models/Aerial.swift
+index 8571316..72c5ccf 100644
+--- a/Aerial/Source/Models/Aerial.swift
++++ b/Aerial/Source/Models/Aerial.swift
+@@ -39,13 +39,13 @@ class Aerial: NSObject {
+ 
+ 
+     // Using HDR in the panel will crash System Settings in macOS 13. This is fixed in macOS 13.4 🎉
++    // Positive availability checks keep the Catalina/Swift 5 toolchain parseable.
+     func canHDR() -> Bool {
+-        if #available(OSX 13.0, *) {
+-            if #unavailable(OSX 13.4) {
+-                return false
+-            }
++        if #available(OSX 13.4, *) {
++            return true
++        } else if #available(OSX 13.0, *) {
++            return false
+         }
+-        
+         return true
+     }
+     
+-- 
+2.54.0 (Apple Git-157)
+

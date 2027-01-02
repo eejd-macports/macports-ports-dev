@@ -4,7 +4,7 @@ PortSystem              1.0
 PortGroup               xcode 1.0
 PortGroup               github 1.0
 
-github.setup            JohnCoates Aerial 3.2.3 v
+github.setup            JohnCoates Aerial 3.6.3 v
 
 categories              aqua
 license                 MIT
@@ -20,21 +20,16 @@ long_description        Aerial is a Mac screensaver based on the new \
 
 github.tarball_from     archive
 
-# OAuthSwift is used a Git submodule and not included in the archive
-distfiles-append        OAuthSwift${extract.suffix}:OAuthSwift
-master_sites-append \
-                        https://github.com/OAuthSwift/OAuthSwift/archive/refs/tags/2.0.0${extract.suffix}?dummy=:OAuthSwift
+checksums               rmd160  b90e10795e7a474c4d5cd16f070c721bacf5d0d2 \
+                        sha256  202d258d201fcae030f2a0a65ddf4bd5e40890f833631d3a71068d1850661362 \
+                        size    1327749
 
-checksums           [lindex ${distfiles} 0] \
-                    rmd160  4187c85fd4ec3c4fdee7f7921a9b23b34274b676 \
-                    sha256  665ed295a44c6c301c76ab5e9993adac2a79d8d44b970c557edd8b637dbbb420 \
-                    size    1323983 \
-                    OAuthSwift.tar.gz \
-                    rmd160  62f8add3f3f305e26a9cd4b423a3375dd27fb2ab \
-                    sha256  1f4c4bfd9057d1b305d70fd7c4fe36520bb62a4bbe1842dffc513dd4a7f3d46b \
-                    size    1221906
-
-patchfiles          patch-apisecrets.diff
+# The release defines the APISecrets placeholders itself, and the Aerial.saver
+# target has no package-product dependencies or OAuthSwift/Sparkle gitlinks,
+# so no OAuthSwift distfile or post-extract symlink is required.
+patchfiles              patch-remove-sparkle-keys.diff \
+                        patch-macports-availability.diff
+patch.pre_args-replace  -p0 -p1
 
 # although the binary works on 10.9 and later, it doesn't build on
 # anything earlier than 10.15
@@ -53,11 +48,6 @@ if {[vercmp $xcodeversion 12.0] < 0} {
     patchfiles-append  patch-explicit-self.diff
 }
 
-post-extract {
-    delete ${worksrcpath}/Extern/OAuthSwift
-    ln -s ${workpath}/OAuthSwift-2.0.0 ${worksrcpath}/Extern/OAuthSwift
-}
-
 # this port installs a symlink into "/Library/Screen Savers"
 destroot.violate_mtree  yes
 
@@ -70,8 +60,16 @@ xcode.build.settings-append \
                         SDKROOT=macosx \
                         DEVELOPMENT_TEAM= \
                         CODE_SIGN_IDENTITY= \
-                        CODE_SIGNING_REQUIRED=NO
-build.pre_args-append   -derivedDataPath ${workpath}/derived-data
+                        CODE_SIGNING_REQUIRED=NO \
+                        MARKETING_VERSION=${version}
+# Xcode 27 rejects deployment targets below 12.0. Clamp only when that newer
+# toolchain would receive a lower target; older toolchains keep the PortGroup
+# target and the project's historical floor.
+if {[info exists xcodeversion] && [vercmp $xcodeversion 27.0] >= 0 \
+    && [info exists macosx_deployment_target] && [vercmp ${macosx_deployment_target} 12.0] < 0} {
+    xcode.build.settings-append MACOSX_DEPLOYMENT_TARGET=12.0
+}
+build.pre_args-append   "-derivedDataPath [shellescape ${workpath}/derived-data]"
 
 destroot {
     xinstall -d "${destroot}${prefix}${screen_saver_dir}"
@@ -80,3 +78,55 @@ destroot {
     file copy ${worksrcpath}/build/${xcode.configuration}/${name}.saver "${destroot}${prefix}${screen_saver_dir}"
     ln -s "${prefix}${screen_saver_dir}/${name}.saver" "${destroot}${screen_saver_dir}"
 }
+
+# Refuse to install an updater or stale version metadata.
+post-destroot {
+    set saver "${destroot}${prefix}${screen_saver_dir}/${name}.saver"
+    set plist "${saver}/Contents/Info.plist"
+    set binary "${saver}/Contents/MacOS/${name}"
+
+    if {[catch {exec /usr/bin/plutil -p ${plist} 2>@1} dump]} {
+        error "Could not inspect ${plist}: ${dump}"
+    }
+    if {[regexp {(?n)"SU[A-Za-z]+"} ${dump}]} {
+        error "Refusing to install: SU* updater keys remain in ${plist}"
+    }
+    if {[catch {exec /usr/libexec/PlistBuddy -c {Print :CFBundleShortVersionString} ${plist} 2>@1} shortVersion]} {
+        error "Could not read CFBundleShortVersionString from ${plist}: ${shortVersion}"
+    }
+    set shortVersion [string trim ${shortVersion}]
+    if {${shortVersion} ne "${version}"} {
+        error "Unexpected CFBundleShortVersionString ${shortVersion}, expected ${version}"
+    }
+    set sparkleFrameworks [exec /usr/bin/find ${saver} -type d -iname Sparkle.framework -print]
+    if {[string trim ${sparkleFrameworks}] ne ""} {
+        error "Refusing to install: Sparkle.framework found in ${saver}: ${sparkleFrameworks}"
+    }
+    set sparkleDylibs [exec /usr/bin/find ${saver} -type f \( -iname "libSparkle*.dylib" -o -iname "Sparkle*.dylib" \) -print]
+    if {[string trim ${sparkleDylibs}] ne ""} {
+        error "Refusing to install: Sparkle dylib found in ${saver}: ${sparkleDylibs}"
+    }
+    if {[catch {exec /usr/bin/otool -L ${binary} 2>@1} libs]} {
+        error "Could not inspect ${binary}: ${libs}"
+    }
+    set deps [join [lrange [split [string trim ${libs}] "\n"] 1 end] "\n"]
+    if {[string match "*Sparkle*" ${deps}]} {
+        error "Refusing to install: ${name}.saver links Sparkle"
+    }
+    set link "${destroot}${screen_saver_dir}/${name}.saver"
+    if {[file type $link] ne "link"} {
+        error "Screen Savers symlink was not created"
+    }
+    if {[file readlink $link] ne "${prefix}${screen_saver_dir}/${name}.saver"} {
+        error "Screen Savers symlink points to [file readlink $link], expected ${prefix}${screen_saver_dir}/${name}.saver"
+    }
+}
+
+notes "
+Aerial installs Aerial.saver in ${prefix}${screen_saver_dir} and links it from \
+${screen_saver_dir}. Selecting it as your screen saver remains user-driven \
+and does not change the wallpaper or other Aerial apps.
+
+Updates for Aerial are owned by MacPorts: run \`sudo port upgrade Aerial\` \
+(or \`sudo port selfupdate && sudo port upgrade outdated\`).
+"
