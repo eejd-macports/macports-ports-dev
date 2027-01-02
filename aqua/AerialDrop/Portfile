@@ -23,6 +23,10 @@ long_description    AerialDrop converts local videos into Apple Aerial-compatibl
 homepage            https://github.com/YapWH1208/AerialDrop
 master_sites        ${github.master_sites}
 
+# Stable releases only; skip tags that are prereleases.
+livecheck.url       https://api.github.com/repos/${github.author}/${github.project}/releases/latest
+livecheck.regex     {"tag_name"[[:space:]]*:[[:space:]]*"v([0-9]+[.][0-9]+[.][0-9]+)"}
+
 checksums           rmd160  f2bdaf752ac719634c67e34c2b38ce6bfae25bf7 \
                     sha256  ddd86df151e7c51faed24caa12ede9b12a2c7a5bb2bc4913c299c17134a3aeca \
                     size    3329214
@@ -69,9 +73,9 @@ pre-configure {
 # source has no package dependencies after the MacPorts patch.
 build {
     set buildcmd "env -u CC -u CXX -u CPP -u OBJC -u OBJCXX -u CFLAGS -u CXXFLAGS\
- -u OBJCFLAGS -u LDFLAGS -u CPATH -u CPLUS_INCLUDE_PATH HOME=${workpath}\
+ -u OBJCFLAGS -u LDFLAGS -u CPATH -u CPLUS_INCLUDE_PATH HOME=[shellescape ${workpath}]\
  /usr/bin/swift build -c release --arch ${configure.build_arch} --product AerialDrop\
- --scratch-path ${worksrcpath}/.build --cache-path ${workpath}/swiftpm-cache\
+ --scratch-path [shellescape ${worksrcpath}/.build] --cache-path [shellescape ${workpath}/swiftpm-cache]\
  --jobs [expr {min([option build.jobs], 4)}] --disable-sandbox --disable-automatic-resolution"
     system -W ${worksrcpath} ${buildcmd}
 }
@@ -148,10 +152,14 @@ post-destroot {
     set plist  ${appdir}/Contents/Info.plist
     set executable ${appdir}/Contents/MacOS/AerialDrop
 
-    if {[llength [glob -nocomplain -directory ${appdir} -types d *Sparkle*]] > 0} {
-        error "Refusing to install: Sparkle.framework found in ${appdir}"
+    set sparkleFrameworks [exec /usr/bin/find ${appdir} -type d -iname Sparkle.framework -print]
+    if {[string trim ${sparkleFrameworks}] ne ""} {
+        error "Refusing to install: Sparkle.framework found in ${appdir}: ${sparkleFrameworks}"
     }
-    if {[catch {exec /usr/bin/otool -L ${executable} 2>@1} libs] == 0 && [string match "*Sparkle*" ${libs}]} {
+    if {[catch {exec /usr/bin/otool -L [shellescape ${executable}] 2>@1} libs]} {
+        error "Could not inspect ${executable}: ${libs}"
+    }
+    if {[string match "*Sparkle*" ${libs}]} {
         error "Refusing to install: AerialDrop links Sparkle"
     }
     if {[catch {exec /usr/bin/plutil -p ${plist} 2>@1} plistDump]} {

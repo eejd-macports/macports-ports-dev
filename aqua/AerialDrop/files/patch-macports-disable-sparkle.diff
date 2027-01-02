@@ -1,18 +1,22 @@
-From f273cd67ca4c573d4c05a22ae672230a35afe735 Mon Sep 17 00:00:00 2001
+From 638c7dd5d25f62abda96552b93c4ba1ceed4cebb Mon Sep 17 00:00:00 2001
 From: Eric DeWitt <edewitt@mac.com>
-Date: Sat, 2 Jan 2027 00:34:59 +0000
+Date: Sat, 2 Jan 2027 12:35:37 +0000
 Subject: [PATCH] build: compile out Sparkle updater for MacPorts
 
-Drop the Sparkle SwiftPM dependency, package lock pin, framework assembly and SU* plist keys.
-Wrap AppUpdates, UpdateInteraction and update-only UI/test callers in `canImport(Sparkle)` so the
-unpatched upstream build keeps its updater while this patched source compiles without Sparkle.
-Import/quit recovery in AppDelegate stays independent of Sparkle.
+Drop the Sparkle SwiftPM dependency, replace the package lock pin with an
+empty version-3 pins array, remove framework assembly and SU* plist keys.
+Wrap AppUpdates, UpdateInteraction and update-only UI/test callers in
+`canImport(Sparkle)` so the unpatched upstream build keeps its updater while
+this patched source compiles without Sparkle. Import/quit recovery in
+AppDelegate stays independent of Sparkle.
 
-Commit: eejd/swift-aerial-drop@9cdb0c4e7b54eabaeef9c2a13ea8ffab2f152b1e
-Source: recomputed against YapWH1208/AerialDrop@v1.1.14
+Source: YapWH1208/AerialDrop@9cdb0c4e7b54eabaeef9c2a13ea8ffab2f152b1e
+Upstream-Status: not-submitted
+Commit: eejd/swift-aerial-drop@638c7dd5d25f62abda96552b93c4ba1ceed4cebb
 Upstream status: not submitted; MacPorts packaging patch
+
 ---
- Package.resolved                              | 10 ++-------
+ Package.resolved                              | 12 +-------
  Package.swift                                 |  4 ---
  Scripts/build-app.sh                          | 30 +------------------
  Sources/AerialDrop/AerialDropApp.swift        | 23 ++++++++++++++
@@ -23,9 +27,10 @@ Upstream status: not submitted; MacPorts packaging patch
  .../Views/InlineUpdateControls.swift          |  2 ++
  Sources/AerialDrop/Views/SettingsView.swift   |  6 ++++
  Tests/AerialDropTests/AppUpdatesTests.swift   |  2 ++
- 11 files changed, 39 insertions(+), 43 deletions(-)
+ 11 files changed, 45 insertions(+), 44 deletions(-)
 
 diff --git a/Package.resolved b/Package.resolved
+index d9d3ad7..6637219 100644
 --- a/Package.resolved
 +++ b/Package.resolved
 @@ -1,15 +1,5 @@
