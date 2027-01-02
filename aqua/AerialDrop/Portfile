@@ -163,7 +163,8 @@ post-destroot {
     if {[catch {exec /usr/bin/otool -L ${executable} 2>@1} libs]} {
         error "Could not inspect ${executable}: ${libs}"
     }
-    if {[string match "*Sparkle*" ${libs}]} {
+    set deps [join [lrange [split [string trim ${libs}] "\n"] 1 end] "\n"]
+    if {[string match "*Sparkle*" ${deps}]} {
         error "Refusing to install: AerialDrop links Sparkle"
     }
     if {[catch {exec /usr/bin/plutil -p ${plist} 2>@1} plistDump]} {
